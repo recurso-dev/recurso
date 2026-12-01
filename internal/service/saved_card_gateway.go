@@ -29,7 +29,8 @@ type gatewayConnectionOpener interface {
 // saved with:
 //
 //   - nil connection id  → the platform gateway (all pre-B1 cards and tenants
-//     without a BYO connection);
+//     without a BYO connection), an error when there is none (a self-hosted
+//     install with only BYO keys);
 //   - a connection id    → that tenant's BYO Stripe gateway, built from the
 //     stored (decrypted) credentials.
 //
@@ -53,6 +54,9 @@ func NewSavedCardGatewayRouter(conns gatewayConnectionOpener, buildStripe func(s
 // ChargerFor returns the charger for a saved card's gateway connection.
 func (r *SavedCardGatewayRouter) ChargerFor(ctx context.Context, gatewayConnectionID *uuid.UUID) (SavedCardCharger, error) {
 	if gatewayConnectionID == nil {
+		if r.platform == nil {
+			return nil, fmt.Errorf("card saved without a gateway connection, and no platform Stripe key is set")
+		}
 		return r.platform, nil
 	}
 	conn, err := r.conns.GetByID(ctx, *gatewayConnectionID)

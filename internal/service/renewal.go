@@ -229,7 +229,7 @@ func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subs
 // renewal or final usage invoice. Strictly best-effort: no saved method, a lookup error,
 // or a gateway decline all leave the invoice open — dunning owns recovery.
 func (s *RenewalService) AttemptPayment(ctx context.Context, inv *domain.Invoice) {
-	if s.charger == nil || s.lookup == nil || s.settler == nil {
+	if (s.charger == nil && s.chargerRouter == nil) || s.lookup == nil || s.settler == nil {
 		return
 	}
 	if inv == nil || inv.Status != domain.InvoiceStatusOpen || inv.Total <= 0 {

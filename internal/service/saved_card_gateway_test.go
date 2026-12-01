@@ -35,6 +35,25 @@ func TestSavedCardGatewayRouter_ChargerFor(t *testing.T) {
 	platform := &namedCharger{name: "platform"}
 	build := func(secret string) SavedCardCharger { return &namedCharger{name: "byo:" + secret} }
 
+	t.Run("nil connection without a platform key -> error", func(t *testing.T) {
+		r := NewSavedCardGatewayRouter(&fakeConnOpener{}, build, nil)
+		if got, err := r.ChargerFor(context.Background(), nil); err == nil || got != nil {
+			t.Fatalf("ChargerFor = %v, %v, want an error", got, err)
+		}
+	})
+
+	t.Run("BYO connection without a platform key -> BYO", func(t *testing.T) {
+		connID := uuid.New()
+		r := NewSavedCardGatewayRouter(&fakeConnOpener{
+			conn:   &domain.GatewayConnection{ID: connID, Provider: domain.GatewayStripe},
+			secret: "sk_byo",
+		}, build, nil)
+		got, err := r.ChargerFor(context.Background(), &connID)
+		if err != nil || got.(*namedCharger).name != "byo:sk_byo" {
+			t.Fatalf("ChargerFor = %v, %v, want the BYO charger", got, err)
+		}
+	})
+
 	t.Run("nil connection -> platform", func(t *testing.T) {
 		r := NewSavedCardGatewayRouter(&fakeConnOpener{}, build, platform)
 		got, err := r.ChargerFor(context.Background(), nil)
