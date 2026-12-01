@@ -75,6 +75,9 @@ const GATEWAYS = [
 // /v1 suffix. Fall back to the app origin when the base is a relative dev path.
 const webhookOrigin = API_ROOT && /^https?:\/\//.test(API_ROOT) ? API_ROOT : window.location.origin;
 
+// API errors are lowercase Go errors; toasts read as sentences.
+const sentence = (msg) => (msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : msg);
+
 export default function PaymentGateways() {
   const [connections, setConnections] = useState([]);
   const [vaultReady, setVaultReady] = useState(true);
@@ -126,7 +129,7 @@ export default function PaymentGateways() {
       setConnectTarget(null);
       load();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to connect");
+      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to connect");
     } finally {
       setSaving(false);
     }
@@ -140,7 +143,7 @@ export default function PaymentGateways() {
       setDisconnectTarget(null);
       load();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to disconnect");
+      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to disconnect");
     } finally {
       setDisconnecting(false);
     }
@@ -155,7 +158,7 @@ export default function PaymentGateways() {
       setWebhookInput((p) => ({ ...p, [provider]: "" }));
       load();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to save webhook secret");
+      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to save webhook secret");
     }
   };
 
@@ -209,7 +212,7 @@ export default function PaymentGateways() {
 
                 {conn ? (
                   <>
-                    <p className="font-mono text-xs text-muted-foreground">
+                    <p className="truncate font-mono text-xs text-muted-foreground" title={conn.public_key || undefined}>
                       {conn.public_key || "—"}
                     </p>
 
