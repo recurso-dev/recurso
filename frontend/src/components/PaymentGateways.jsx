@@ -75,6 +75,10 @@ const GATEWAYS = [
 // /v1 suffix. Fall back to the app origin when the base is a relative dev path.
 const webhookOrigin = API_ROOT && /^https?:\/\//.test(API_ROOT) ? API_ROOT : window.location.origin;
 
+// Key placeholders show the prefix for the selected mode (pk_test_… in Test).
+const forMode = (placeholder, mode) =>
+  mode === "test" ? placeholder?.replace("_live_", "_test_") : placeholder;
+
 // API errors are lowercase Go errors; toasts read as sentences.
 const sentence = (msg) => (msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : msg);
 
@@ -331,7 +335,7 @@ export default function PaymentGateways() {
                     id="gw-public"
                     value={form.public_key}
                     onChange={(e) => setForm({ ...form, public_key: e.target.value })}
-                    placeholder={connectTarget.publicPlaceholder}
+                    placeholder={forMode(connectTarget.publicPlaceholder, form.mode)}
                     className="font-mono"
                   />
                 </div>
@@ -343,7 +347,7 @@ export default function PaymentGateways() {
                   type="password"
                   value={form.secret_key}
                   onChange={(e) => setForm({ ...form, secret_key: e.target.value })}
-                  placeholder={connectTarget.secretPlaceholder}
+                  placeholder={forMode(connectTarget.secretPlaceholder, form.mode)}
                   className="font-mono"
                 />
               </div>
