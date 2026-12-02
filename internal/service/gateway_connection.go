@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -23,13 +24,42 @@ func (e GatewayConnectionValidationError) Error() string { return string(e) }
 // every write fails with domain.ErrGatewayVaultUnavailable so plaintext secrets
 // can never be persisted.
 type GatewayConnectionService struct {
-	repo  port.GatewayConnectionRepository
-	vault *secretbox.Box
-	now   func() time.Time
+	checkStripeKey func(ctx context.Context, secret string) (accountID string, err error) // nil-safe
+	repo           port.GatewayConnectionRepository
+	vault          *secretbox.Box
+	now            func() time.Time
 }
 
 func NewGatewayConnectionService(repo port.GatewayConnectionRepository, vault *secretbox.Box) *GatewayConnectionService {
 	return &GatewayConnectionService{repo: repo, vault: vault, now: time.Now}
+}
+
+// SetStripeKeyChecker makes Connect prove a Stripe secret key works before it
+// replaces the tenant's connection, and lets it tell a key rotation from a move
+// to another account. nil skips both.
+func (s *GatewayConnectionService) SetStripeKeyChecker(check func(ctx context.Context, secret string) (string, error)) {
+	s.checkStripeKey = check
+}
+
+// validateStripeKeys rejects Stripe keys that cannot work in the chosen mode.
+// Replacing a working connection with one of these stops checkout for every buyer.
+func validateStripeKeys(mode domain.GatewayMode, secret, publicKey string) error {
+	if strings.HasPrefix(secret, "pk_") {
+		return GatewayConnectionValidationError("this is a publishable key — paste the secret key (sk_...)")
+	}
+	wrong, other := "_live_", "live"
+	if mode == domain.GatewayModeLive {
+		wrong, other = "_test_", "test"
+	}
+	for _, prefix := range []string{"sk" + wrong, "rk" + wrong} {
+		if strings.HasPrefix(secret, prefix) {
+			return GatewayConnectionValidationError(fmt.Sprintf("this is a %s secret key — switch mode to %s, or use a %s key", other, other, mode))
+		}
+	}
+	if strings.HasPrefix(publicKey, "pk"+wrong) {
+		return GatewayConnectionValidationError(fmt.Sprintf("this is a %s publishable key — switch mode to %s, or use a %s key", other, other, mode))
+	}
+	return nil
 }
 
 // VaultReady reports whether credential storage is available (an encryption key
@@ -117,6 +147,19 @@ func (s *GatewayConnectionService) Connect(ctx context.Context, tenantID uuid.UU
 		}
 	}
 
+	var newAccount string
+	if provider == domain.GatewayStripe {
+		if err := validateStripeKeys(mode, secret, publicKey); err != nil {
+			return nil, err
+		}
+		if s.checkStripeKey != nil {
+			var err error
+			if newAccount, err = s.checkStripeKey(ctx, secret); err != nil {
+				return nil, GatewayConnectionValidationError(err.Error())
+			}
+		}
+	}
+
 	secretEnc, err := s.vault.Seal(secret)
 	if err != nil {
 		return nil, err
@@ -131,6 +174,23 @@ func (s *GatewayConnectionService) Connect(ctx context.Context, tenantID uuid.UU
 	}
 
 	now := s.now().UTC()
+	existing, err := s.repo.GetActive(ctx, tenantID, provider)
+	if err != nil && !errors.Is(err, domain.ErrGatewayConnectionNotFound) {
+		return nil, err
+	}
+	if s.isKeyRotation(ctx, existing, mode, newAccount) {
+		existing.PublicKey = publicKey
+		existing.SecretKeyEnc = secretEnc
+		if webhookSecret != "" {
+			existing.WebhookSecretEnc = webhookEnc
+		}
+		existing.UpdatedAt = now
+		if err := s.repo.UpdateCredentials(ctx, existing); err != nil {
+			return nil, err
+		}
+		return existing, nil
+	}
+
 	conn := &domain.GatewayConnection{
 		ID:               uuid.New(),
 		TenantID:         tenantID,
@@ -147,6 +207,27 @@ func (s *GatewayConnectionService) Connect(ctx context.Context, tenantID uuid.UU
 		return nil, err
 	}
 	return conn, nil
+}
+
+// isKeyRotation reports whether new keys continue the existing connection. If
+// so it keeps its id, so the webhook URL registered at the gateway and the cards
+// saved against it keep working, and its webhook secret. A different mode or
+// Stripe account is a new connection: cards saved on the old account can't be
+// charged through the new one. An old key that can no longer be checked counts
+// as a rotation, since a revoked key is the usual reason for replacing one.
+func (s *GatewayConnectionService) isKeyRotation(ctx context.Context, existing *domain.GatewayConnection, mode domain.GatewayMode, newAccount string) bool {
+	if existing == nil || existing.Mode != mode {
+		return false
+	}
+	if existing.Provider != domain.GatewayStripe || s.checkStripeKey == nil || newAccount == "" {
+		return true
+	}
+	oldSecret, err := s.vault.Open(existing.SecretKeyEnc)
+	if err != nil || oldSecret == "" {
+		return true
+	}
+	oldAccount, err := s.checkStripeKey(ctx, oldSecret)
+	return err != nil || oldAccount == "" || oldAccount == newAccount
 }
 
 // List returns the tenant's active connections. Secrets stay sealed on the

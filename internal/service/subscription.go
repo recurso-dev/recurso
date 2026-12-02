@@ -67,6 +67,7 @@ type SubscriptionService struct {
 	addonRepo           port.SubscriptionAddonRepository // Multi-product catalog v1; nil-safe (add-ons disabled)
 	telemetry           *telemetry.Client                // nil-safe; only set when TELEMETRY_OPTIN=true
 	finalUsageInvoicer  finalUsageInvoicer               // Usage-based billing v1: bill the partial window on immediate cancel; nil-safe
+	finalInvoiceCharger finalInvoiceCharger              // Charge that final invoice to the saved method; nil-safe
 	paymentAttempts     paymentAttemptLister             // nil-safe; the invoice page's payment-attempt history
 	invoiceStatusLog    invoiceStatusHistoryReader       // nil-safe; the invoice page's status timeline
 	subHistory          subscriptionHistoryReader        // nil-safe; the subscription page's status+plan timeline
@@ -77,6 +78,13 @@ type SubscriptionService struct {
 // partial elapsed window. Satisfied by *InvoiceService.
 type finalUsageInvoicer interface {
 	GenerateFinalUsageInvoice(ctx context.Context, sub *domain.Subscription, endedAt time.Time) (*domain.Invoice, error)
+}
+
+// finalInvoiceCharger charges an open final invoice to the customer's saved
+// payment method, leaving it open for dunning if it can't. Satisfied by
+// *RenewalService.
+type finalInvoiceCharger interface {
+	AttemptPayment(ctx context.Context, inv *domain.Invoice)
 }
 
 func NewSubscriptionService(
@@ -183,6 +191,12 @@ func (s *SubscriptionService) SetTelemetry(t *telemetry.Client) { s.telemetry = 
 // SetFinalUsageInvoicer wires the metered final invoice on immediate cancel
 // (usage-based billing v1); nil-safe when unset.
 func (s *SubscriptionService) SetFinalUsageInvoicer(f finalUsageInvoicer) { s.finalUsageInvoicer = f }
+
+// SetFinalInvoiceCharger wires charging the final usage invoice on immediate
+// cancel; nil-safe when unset (the invoice stays open for dunning).
+func (s *SubscriptionService) SetFinalInvoiceCharger(c finalInvoiceCharger) {
+	s.finalInvoiceCharger = c
+}
 
 // SetCommitment sets the subscription's per-period minimum (Lago-parity
 // B2): when a period's subtotal falls short, a true-up line fills the gap
@@ -403,6 +417,7 @@ func (s *SubscriptionService) CreateSubscription(ctx context.Context, input Crea
 		DueDate:        dueDate,
 		PaidAt:         nil,
 	}
+	settleIfNothingOwed(invoice)
 
 	// P25 e-invoicing is deferred to AFTER the subscription + invoice commit
 	// (below), so a rolled-back create can't orphan an irreversible government IRN
@@ -525,7 +540,9 @@ func (s *SubscriptionService) CreateSubscription(ctx context.Context, input Crea
 
 	// Send subscription created notification
 	if s.notificationService != nil {
+		paymentDue := !isTrial && invoicePayable(invoice)
 		err := s.notificationService.SendSubscriptionCreated(ctx, SubscriptionData{
+			PaymentDue:      paymentDue,
 			CustomerName:    domain.PtrToString(customer.Name),
 			CustomerEmail:   customer.Email,
 			PlanName:        plan.Name,
@@ -536,6 +553,13 @@ func (s *SubscriptionService) CreateSubscription(ctx context.Context, input Crea
 		})
 		if err != nil {
 			s.logger.ErrorContext(ctx, "failed to send subscription created notification", "error", err, "subscription_id", subID)
+		}
+		// The first invoice is not charged automatically, so this is how the
+		// customer learns to pay it.
+		if paymentDue {
+			if err := s.notificationService.SendInvoiceCreated(ctx, invoiceEmailData(invoice, customer)); err != nil {
+				s.logger.ErrorContext(ctx, "failed to send first invoice email", "error", err, "invoice_id", invID)
+			}
 		}
 	}
 
