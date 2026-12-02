@@ -1,0 +1,68 @@
+# Production uptime check. Every 10 minutes it probes the API's /health, the
+# dashboard and the marketing site. When a probe fails three times in a row
+# it opens one "Production is down" issue (GitHub emails repo watchers); later
+# failures add nothing, and the first healthy run closes the issue.
+#
+# GitHub's scheduler can run late under load, so treat this as a free baseline,
+# not a pager. A dedicated monitor (Better Stack, UptimeRobot) is still worth
+# adding before paying customers depend on us.
+name: Uptime
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  issues: write
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe production
+        id: probe
+        run: |
+          set -uo pipefail
+          failures=""
+          check() { # name url [jq-filter]
+            local name=$1 url=$2 filter=${3:-} body code
+            for attempt in 1 2 3; do
+              body=$(curl -sS --max-time 15 -w '\n%{http_code}' "$url" 2>&1) || true
+              code=${body##*$'\n'}; body=${body%$'\n'*}
+              if [ "$code" = "200" ] && { [ -z "$filter" ] || echo "$body" | jq -e "$filter" >/dev/null 2>&1; }; then
+                echo "ok   $name ($url)"; return
+              fi
+              [ $attempt -lt 3 ] && sleep 20
+            done
+            echo "FAIL $name ($url): HTTP $code"
+            failures="$failures\n- **$name** — \`$url\` returned HTTP $code"
+          }
+          check "API health" https://api.recurso.dev/health '.status == "ok" and .components.postgres.status == "up"'
+          check "Dashboard" https://app.recurso.dev/
+          check "Website" https://recurso.dev/
+          {
+            echo "failures<<EOF"
+            printf '%b\n' "$failures"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FAILURES: ${{ steps.probe.outputs.failures }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Production is down"
+          open=$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty')
+          if [ -n "$(echo "$FAILURES" | tr -d '[:space:]')" ]; then
+            if [ -z "$open" ]; then
+              gh issue create -R "$REPO" --title "$title" --body "$(printf 'The uptime check failed three times in a row at %s UTC.\n%s\n\nRun: %s\n\nThis issue closes itself on the first healthy check.' "$(date -u '+%F %H:%M')" "$FAILURES" "$RUN_URL")"
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close -R "$REPO" "$open" --comment "Healthy again at $(date -u '+%F %H:%M') UTC. Run: $RUN_URL"
+          fi
