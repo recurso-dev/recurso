@@ -467,3 +467,21 @@ func TestAttemptPayment_RecordsThePaymentIDRefundsNeed(t *testing.T) {
 		})
 	}
 }
+
+// A self-hosted install with only BYO Stripe keys has no platform charger; a
+// card saved on the tenant's own account must still be charged on renewal.
+func TestRenewSubscription_NoPlatformKey_ChargesBYOCard(t *testing.T) {
+	svc, _, _, sub := renewalFixture()
+	byo := &fakeRenewalCharger{result: &port.PaymentResult{Success: true}}
+	connID := uuid.New()
+	settler := &fakeRenewalSettler{}
+	svc.SetSavedMethodCharging(nil, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1", connID: &connID}, settler)
+	svc.SetChargerRouter(&fakeChargerRouter{charger: byo})
+
+	if err := svc.RenewSubscription(context.Background(), sub); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if byo.charges != 1 || len(settler.settled) != 1 {
+		t.Fatalf("BYO charges = %d, settled = %d, want 1 and 1", byo.charges, len(settler.settled))
+	}
+}

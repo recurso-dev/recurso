@@ -1092,17 +1092,16 @@ func main() {
 	// saved on (BYO connection or platform). One shared router across the
 	// renewal, wallet auto-recharge, and dunning-retry paths so a BYO tenant's
 	// recurring charges all land in their own account. renewalCharger is the
-	// platform fallback for cards saved with no connection (pre-B1).
-	if renewalCharger != nil {
-		savedCardRouter := service.NewSavedCardGatewayRouter(
-			gatewayConnService,
-			func(secret string) service.SavedCardCharger { return gateway.NewStripeGateway(secret, "") },
-			renewalCharger,
-		)
-		renewalService.SetChargerRouter(savedCardRouter)
-		walletService.SetChargerRouter(savedCardRouter)
-		retryWorker.SetChargerRouter(savedCardRouter)
-	}
+	// platform fallback for cards saved with no connection (pre-B1); it is nil
+	// on a self-hosted install with only BYO keys, which still charges BYO cards.
+	savedCardRouter := service.NewSavedCardGatewayRouter(
+		gatewayConnService,
+		func(secret string) service.SavedCardCharger { return gateway.NewStripeGateway(secret, "") },
+		renewalCharger,
+	)
+	renewalService.SetChargerRouter(savedCardRouter)
+	walletService.SetChargerRouter(savedCardRouter)
+	retryWorker.SetChargerRouter(savedCardRouter)
 	var billingCycleScheduler *scheduler.BillingCycleScheduler
 	billingCycleInterval := 5 * time.Minute
 	if raw := os.Getenv("BILLING_CYCLE_INTERVAL"); raw != "" {
@@ -1419,25 +1418,24 @@ func main() {
 	})
 	portalAPIHandler.SetPaymentMethodSetup(customerRepo, portalStripeSetup, os.Getenv("STRIPE_PUBLISHABLE_KEY"))
 	// B1 autopay: save cards on the tenant's BYO Stripe gateway when connected,
-	// recording the connection so renewal charges the same account.
-	var checkoutAutopay *handler.CheckoutAutopay
-	if portalStripeSetup != nil {
-		setupResolver := handler.NewBYOSetupResolver(
-			func(ctx context.Context, tenantID uuid.UUID) port.PaymentGateway {
-				return gatewayResolver.StripeFor(ctx, tenantID)
-			},
-			func(ctx context.Context, tenantID uuid.UUID) *domain.GatewayConnection {
-				conn, _ := gatewayConnService.GetActive(ctx, tenantID, domain.GatewayStripe)
-				return conn
-			},
-			portalStripeSetup,
-			os.Getenv("STRIPE_PUBLISHABLE_KEY"),
-		)
-		portalAPIHandler.SetPaymentSetupResolver(setupResolver)
-		// Paying a subscription invoice at checkout also saves the card for renewals.
-		checkoutAutopay = handler.NewCheckoutAutopay(customerRepo, setupResolver)
-		checkoutHandler.SetAutopay(checkoutAutopay)
-	}
+	// recording the connection so renewal charges the same account. Without a
+	// platform key (portalStripeSetup nil), only tenants with a BYO connection can
+	// save cards.
+	setupResolver := handler.NewBYOSetupResolver(
+		func(ctx context.Context, tenantID uuid.UUID) port.PaymentGateway {
+			return gatewayResolver.StripeFor(ctx, tenantID)
+		},
+		func(ctx context.Context, tenantID uuid.UUID) *domain.GatewayConnection {
+			conn, _ := gatewayConnService.GetActive(ctx, tenantID, domain.GatewayStripe)
+			return conn
+		},
+		portalStripeSetup,
+		os.Getenv("STRIPE_PUBLISHABLE_KEY"),
+	)
+	portalAPIHandler.SetPaymentSetupResolver(setupResolver)
+	// Paying a subscription invoice at checkout also saves the card for renewals.
+	checkoutAutopay := handler.NewCheckoutAutopay(customerRepo, setupResolver)
+	checkoutHandler.SetAutopay(checkoutAutopay)
 	// ENG-5 Phase 3a: portal UPI-mandate re-authorization. Gated on real
 	// Razorpay keys — the mock gateway's AuthURL would strand customers on a
 	// fake authorization page.
