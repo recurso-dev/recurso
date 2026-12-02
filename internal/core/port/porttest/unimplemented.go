@@ -590,6 +590,10 @@ func (UnimplementedGatewayConnectionRepository) Upsert(context.Context, *domain.
 	panic("porttest: GatewayConnectionRepository.Upsert is not implemented")
 }
 
+func (UnimplementedGatewayConnectionRepository) UpdateCredentials(context.Context, *domain.GatewayConnection) error {
+	panic("porttest: GatewayConnectionRepository.UpdateCredentials is not implemented")
+}
+
 func (UnimplementedGatewayConnectionRepository) GetByID(context.Context, uuid.UUID) (*domain.GatewayConnection, error) {
 	panic("porttest: GatewayConnectionRepository.GetByID is not implemented")
 }
@@ -856,6 +860,10 @@ func (UnimplementedInvoiceRepository) SetDunningPaused(context.Context, uuid.UUI
 
 func (UnimplementedInvoiceRepository) MarkUncollectibleScoped(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	panic("porttest: InvoiceRepository.MarkUncollectibleScoped is not implemented")
+}
+
+func (UnimplementedInvoiceRepository) GetByRenewalCycleKey(context.Context, uuid.UUID, string) (*domain.Invoice, error) {
+	panic("porttest: InvoiceRepository.GetByRenewalCycleKey is not implemented")
 }
 
 func (UnimplementedInvoiceRepository) ClaimDueForRetry(context.Context, time.Duration, int) ([]*domain.Invoice, error) {

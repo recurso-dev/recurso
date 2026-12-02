@@ -41,10 +41,12 @@ type fakeRenewalInvoicer struct {
 	generated  int
 	finalCalls []time.Time
 	seenPeriod [2]time.Time
+	seenTenant uuid.UUID // tenant carried on the context GenerateInvoice was called with
 }
 
-func (f *fakeRenewalInvoicer) GenerateInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error) {
+func (f *fakeRenewalInvoicer) GenerateRenewalInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error) {
 	f.generated++
+	f.seenTenant, _ = ctx.Value(domain.TenantIDKey).(uuid.UUID)
 	f.seenPeriod = [2]time.Time{sub.CurrentPeriodStart, sub.CurrentPeriodEnd}
 	return f.invoice, f.invErr
 }
@@ -145,6 +147,64 @@ func TestRenewSubscription_InvoicesThenAdvancesPeriod(t *testing.T) {
 	}
 	if got.Status != domain.SubscriptionStatusActive {
 		t.Fatalf("status = %q, want active", got.Status)
+	}
+}
+
+func TestRenewSubscription_CancelAtPeriodEnd_ChargesFinalUsageInvoice(t *testing.T) {
+	svc, subRepo, invoicer, sub := renewalFixture()
+	sub.CancelAtPeriodEnd = true
+	invoicer.finalInv = &domain.Invoice{
+		ID: uuid.New(), CustomerID: sub.CustomerID, Status: domain.InvoiceStatusOpen, Currency: "USD", Total: 2000,
+	}
+	charger := &fakeRenewalCharger{result: &port.PaymentResult{Success: true}}
+	settler := &fakeRenewalSettler{}
+	svc.SetSavedMethodCharging(charger, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1"}, settler)
+
+	if err := svc.RenewSubscription(context.Background(), sub); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if charger.charges != 1 || charger.amount != 2000 {
+		t.Fatalf("charges = %d amount = %d, want one charge of 2000", charger.charges, charger.amount)
+	}
+	if len(settler.settled) != 1 || settler.settled[0] != invoicer.finalInv.ID {
+		t.Fatalf("settled = %v, want the final invoice", settler.settled)
+	}
+	if len(subRepo.updated) != 1 || subRepo.updated[0].Status != domain.SubscriptionStatusCanceled {
+		t.Fatalf("updates = %+v, want one canceled update", subRepo.updated)
+	}
+}
+
+func TestRenewSubscription_CancelAtPeriodEnd_NoFinalInvoiceNoCharge(t *testing.T) {
+	svc, _, _, sub := renewalFixture()
+	sub.CancelAtPeriodEnd = true
+	charger := &fakeRenewalCharger{result: &port.PaymentResult{Success: true}}
+	svc.SetSavedMethodCharging(charger, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1"}, &fakeRenewalSettler{})
+
+	if err := svc.RenewSubscription(context.Background(), sub); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if charger.charges != 0 {
+		t.Fatalf("charges = %d, want 0 with no final invoice", charger.charges)
+	}
+}
+
+// A failed cancellation write must not charge: the final invoice stays open and
+// the retry only finishes the cancellation.
+func TestRenewSubscription_CancelAtPeriodEnd_UpdateFailureDoesNotCharge(t *testing.T) {
+	svc, subRepo, invoicer, sub := renewalFixture()
+	sub.CancelAtPeriodEnd = true
+	subRepo.updErr = errors.New("db down")
+	invoicer.finalInv = &domain.Invoice{
+		ID: uuid.New(), CustomerID: sub.CustomerID, Status: domain.InvoiceStatusOpen, Currency: "USD", Total: 2000,
+	}
+	charger := &fakeRenewalCharger{result: &port.PaymentResult{Success: true}}
+	svc.SetSavedMethodCharging(charger, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1"}, &fakeRenewalSettler{})
+
+	if err := svc.RenewSubscription(context.Background(), sub); err == nil {
+		t.Fatal("want an error when the cancellation cannot be persisted")
+	}
+	if charger.charges != 0 {
+		t.Fatalf("charges = %d, want 0 before the cancellation commits", charger.charges)
 	}
 }
 
@@ -330,7 +390,7 @@ type flakyInvoicer struct {
 	invoice   *domain.Invoice
 }
 
-func (f *flakyInvoicer) GenerateInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error) {
+func (f *flakyInvoicer) GenerateRenewalInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error) {
 	*f.failFirst++
 	if *f.failFirst == 1 {
 		return nil, errors.New("transient failure")
@@ -347,5 +407,63 @@ func TestProcessDueRenewals_ClaimErrorAborts(t *testing.T) {
 	subRepo.claimErr = errors.New("db down")
 	if _, err := svc.ProcessDueRenewals(context.Background()); err == nil {
 		t.Fatal("expected claim error to abort the sweep")
+	}
+}
+
+// The sweep's own context names no tenant, but the renewal's plan and invoice
+// lookups are tenant-scoped, so each subscription must be renewed on a context
+// carrying that subscription's tenant. Regression: renewals failed with
+// "tenant_id missing from context" when the scheduler ran them.
+func TestProcessDueRenewals_CarriesSubscriptionTenant(t *testing.T) {
+	svc, _, invoicer, sub := renewalFixture()
+
+	renewed, err := svc.ProcessDueRenewals(context.Background())
+	if err != nil || renewed != 1 {
+		t.Fatalf("renewed = %d, err = %v; want 1, nil", renewed, err)
+	}
+	if invoicer.seenTenant != sub.TenantID {
+		t.Fatalf("renewal ran on tenant %v, want the subscription's tenant %v", invoicer.seenTenant, sub.TenantID)
+	}
+}
+
+type fakePaymentIDRecorder struct{ ids map[uuid.UUID]string }
+
+func (f *fakePaymentIDRecorder) SetGatewayPaymentID(_ context.Context, _, invoiceID uuid.UUID, id string) error {
+	f.ids[invoiceID] = id
+	return nil
+}
+
+type failingSettler struct{}
+
+func (failingSettler) MarkInvoicePaid(context.Context, uuid.UUID) (bool, error) {
+	return false, errors.New("settlement down")
+}
+
+// The payment id must survive a failed settlement: the customer has paid, and a
+// refund can only reach the gateway through this id.
+func TestAttemptPayment_RecordsThePaymentIDRefundsNeed(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		settler renewalSettler
+		result  *port.PaymentResult
+		want    string
+	}{
+		{"a successful charge", &fakeRenewalSettler{}, &port.PaymentResult{Success: true, PaymentID: "pi_1"}, "pi_1"},
+		{"settlement fails after the charge", failingSettler{}, &port.PaymentResult{Success: true, PaymentID: "pi_1"}, "pi_1"},
+		{"a decline has no payment to record", &fakeRenewalSettler{}, &port.PaymentResult{Success: false, ErrorCode: "card_declined"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _, _ := renewalFixture()
+			rec := &fakePaymentIDRecorder{ids: map[uuid.UUID]string{}}
+			svc.SetSavedMethodCharging(&fakeRenewalCharger{result: tc.result}, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1"}, tc.settler)
+			svc.SetPaymentIDRecorder(rec)
+
+			inv := &domain.Invoice{ID: uuid.New(), Status: domain.InvoiceStatusOpen, Currency: "USD", Total: 2000}
+			svc.AttemptPayment(context.Background(), inv)
+
+			if got := rec.ids[inv.ID]; got != tc.want {
+				t.Errorf("recorded %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

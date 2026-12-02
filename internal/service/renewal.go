@@ -31,7 +31,7 @@ type renewalSubscriptionRepo interface {
 
 // renewalInvoicer generates the cycle invoice; *InvoiceService satisfies it.
 type renewalInvoicer interface {
-	GenerateInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error)
+	GenerateRenewalInvoice(ctx context.Context, sub *domain.Subscription) (*domain.Invoice, error)
 	GenerateFinalUsageInvoice(ctx context.Context, sub *domain.Subscription, endedAt time.Time) (*domain.Invoice, error)
 }
 
@@ -67,9 +67,11 @@ type RenewalService struct {
 
 	// Saved-method charging trio; all nil-safe — without them renewal
 	// invoices are generated open and dunning/notifications take over.
-	charger renewalSavedCharger
-	lookup  renewalPaymentLookup
-	settler renewalSettler
+	charger    renewalSavedCharger
+	lookup     renewalPaymentLookup
+	settler    renewalSettler
+	paymentIDs renewalPaymentIDRecorder // nil-safe
+	alerter    renewalAlerter           // nil-safe
 	// chargerRouter routes each charge to the gateway the card was saved on
 	// (B1 autopay). nil-safe: when unset, `charger` (the platform gateway) is
 	// used for every card, preserving pre-B1 behavior.
@@ -94,6 +96,24 @@ func (s *RenewalService) SetSavedMethodCharging(charger renewalSavedCharger, loo
 	s.settler = settler
 }
 
+// renewalAlerter hears about a sweep's failures. Satisfied by
+// *RenewalFailureAlerter.
+type renewalAlerter interface {
+	RenewalsFailed(ctx context.Context, failed, claimed int, errs []error)
+}
+
+// SetFailureAlerter wires alerting on failed renewals (nil-safe).
+func (s *RenewalService) SetFailureAlerter(a renewalAlerter) { s.alerter = a }
+
+// renewalPaymentIDRecorder is satisfied by *db.InvoiceRepository.
+type renewalPaymentIDRecorder interface {
+	SetGatewayPaymentID(ctx context.Context, tenantID, invoiceID uuid.UUID, gatewayPaymentID string) error
+}
+
+// SetPaymentIDRecorder wires recording the gateway payment id of a saved-card
+// charge (nil-safe; without it only the payment webhook records the id).
+func (s *RenewalService) SetPaymentIDRecorder(r renewalPaymentIDRecorder) { s.paymentIDs = r }
+
 // SetChargerRouter wires BYO-gateway routing (B1 autopay): each saved card is
 // charged on the gateway connection it was saved with. nil-safe — without it,
 // every card charges on the platform `charger`.
@@ -117,16 +137,29 @@ const renewalBatchLimit = 200
 func (s *RenewalService) ProcessDueRenewals(ctx context.Context) (int, error) {
 	subs, err := s.subs.ClaimDueForRenewal(ctx, renewalClaimLease, renewalBatchLimit)
 	if err != nil {
-		return 0, fmt.Errorf("failed to claim due renewals: %w", err)
+		err = fmt.Errorf("failed to claim due renewals: %w", err)
+		if s.alerter != nil {
+			s.alerter.RenewalsFailed(ctx, 0, 0, []error{err})
+		}
+		return 0, err
 	}
 	renewed := 0
+	var failures []error
 	for _, sub := range subs {
-		if err := s.RenewSubscription(ctx, sub); err != nil {
+		// The sweep's context names no tenant, but the plan and invoice lookups
+		// in RenewSubscription are tenant-scoped (and, for a workspace with a
+		// dedicated database, tenant-routed): carry the subscription's own tenant.
+		tctx := context.WithValue(ctx, domain.TenantIDKey, sub.TenantID)
+		if err := s.RenewSubscription(tctx, sub); err != nil {
 			slog.ErrorContext(ctx, "subscription renewal failed (lease will retry)",
 				"subscription_id", sub.ID, "error", err)
+			failures = append(failures, fmt.Errorf("subscription %s: %w", sub.ID, err))
 			continue
 		}
 		renewed++
+	}
+	if len(failures) > 0 && s.alerter != nil {
+		s.alerter.RenewalsFailed(ctx, len(failures), len(subs), failures)
 	}
 	return renewed, nil
 }
@@ -134,16 +167,18 @@ func (s *RenewalService) ProcessDueRenewals(ctx context.Context) (int, error) {
 // RenewSubscription processes one claimed subscription at period end.
 //
 //   - cancel_at_period_end: the elapsed period's usage is rated onto a
-//     final invoice (the flat fee was already billed in advance) and the
-//     subscription transitions to canceled. No new period starts.
-//   - otherwise: GenerateInvoice bills next period's flat fee plus the
+//     final invoice (the flat fee was already billed in advance), the
+//     subscription transitions to canceled, and payment is attempted
+//     best-effort. No new period starts.
+//   - otherwise: GenerateRenewalInvoice bills next period's flat fee plus the
 //     elapsed period's usage, the period advances via the anchor-preserving
 //     CalculateNextBillingDate, and payment is attempted best-effort.
 func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subscription) error {
 	now := s.now()
 
 	if sub.CancelAtPeriodEnd {
-		if _, err := s.invoicer.GenerateFinalUsageInvoice(ctx, sub, sub.CurrentPeriodEnd); err != nil {
+		finalInv, err := s.invoicer.GenerateFinalUsageInvoice(ctx, sub, sub.CurrentPeriodEnd)
+		if err != nil {
 			return fmt.Errorf("final usage invoice failed: %w", err)
 		}
 		sub.Status = domain.SubscriptionStatusCanceled
@@ -153,6 +188,7 @@ func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subs
 		if err := s.subs.Update(ctx, sub); err != nil {
 			return fmt.Errorf("failed to finalize period-end cancellation: %w", err)
 		}
+		s.AttemptPayment(ctx, finalInv)
 		slog.InfoContext(ctx, "subscription canceled at period end", "subscription_id", sub.ID)
 		return nil
 	}
@@ -164,7 +200,7 @@ func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subs
 
 	// Invoice for the closing period BEFORE advancing: GenerateInvoice
 	// rates usage over [CurrentPeriodStart, CurrentPeriodEnd) as it stands.
-	inv, err := s.invoicer.GenerateInvoice(ctx, sub)
+	inv, err := s.invoicer.GenerateRenewalInvoice(ctx, sub)
 	if err != nil {
 		return fmt.Errorf("renewal invoice failed: %w", err)
 	}
@@ -177,13 +213,11 @@ func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subs
 	sub.UpdatedAt = now
 	if err := s.subs.Update(ctx, sub); err != nil {
 		// The invoice exists but the period didn't advance: the lease will
-		// re-claim, GenerateInvoice will run again, and the usage_ratings
-		// window claim suppresses duplicate metered lines. The duplicate
-		// flat-fee invoice is surfaced loudly for reconciliation.
-		return fmt.Errorf("period advance failed after invoice %s (flat fee may duplicate on retry): %w", inv.ID, err)
+		// re-claim, and GenerateRenewalInvoice will reuse this invoice.
+		return fmt.Errorf("period advance failed after invoice %s (will retry onto the same invoice): %w", inv.ID, err)
 	}
 
-	s.attemptPayment(ctx, inv)
+	s.AttemptPayment(ctx, inv)
 
 	slog.InfoContext(ctx, "subscription renewed",
 		"subscription_id", sub.ID, "invoice_id", inv.ID,
@@ -191,10 +225,10 @@ func (s *RenewalService) RenewSubscription(ctx context.Context, sub *domain.Subs
 	return nil
 }
 
-// attemptPayment charges the customer's saved payment method for an open
-// renewal invoice. Strictly best-effort: no saved method, a lookup error,
+// AttemptPayment charges the customer's saved payment method for an open
+// renewal or final usage invoice. Strictly best-effort: no saved method, a lookup error,
 // or a gateway decline all leave the invoice open — dunning owns recovery.
-func (s *RenewalService) attemptPayment(ctx context.Context, inv *domain.Invoice) {
+func (s *RenewalService) AttemptPayment(ctx context.Context, inv *domain.Invoice) {
 	if s.charger == nil || s.lookup == nil || s.settler == nil {
 		return
 	}
@@ -232,6 +266,14 @@ func (s *RenewalService) attemptPayment(ctx context.Context, inv *domain.Invoice
 		slog.WarnContext(ctx, "renewal payment attempt failed; invoice left open for dunning",
 			"invoice_id", inv.ID, "error", err)
 		return
+	}
+	// Refunds are issued against this id. Recorded here too because the webhook
+	// that also records it can arrive late or not at all.
+	if s.paymentIDs != nil && result.PaymentID != "" {
+		if err := s.paymentIDs.SetGatewayPaymentID(ctx, inv.TenantID, inv.ID, result.PaymentID); err != nil {
+			slog.ErrorContext(ctx, "renewal charge succeeded but recording the payment id failed",
+				"invoice_id", inv.ID, "payment_id", result.PaymentID, "error", err)
+		}
 	}
 	if _, err := s.settler.MarkInvoicePaid(ctx, inv.ID); err != nil {
 		slog.ErrorContext(ctx, "renewal charge succeeded but settlement failed (webhook will reconcile)",
