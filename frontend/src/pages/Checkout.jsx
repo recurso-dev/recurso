@@ -358,11 +358,19 @@ export default function Checkout() {
   return (
     <CheckoutShell>
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-success/50 text-2xl font-bold text-white">
-          R
-        </div>
+        {invoice.seller_logo ? (
+          <img
+            src={invoice.seller_logo}
+            alt=""
+            className="mx-auto mb-4 h-12 max-w-[10rem] object-contain"
+          />
+        ) : (
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-success/50 text-2xl font-bold text-white">
+            {(invoice.seller_name || "R").charAt(0).toUpperCase()}
+          </div>
+        )}
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Checkout
+          {invoice.seller_name ? `Pay ${invoice.seller_name}` : "Checkout"}
         </h1>
       </div>
 

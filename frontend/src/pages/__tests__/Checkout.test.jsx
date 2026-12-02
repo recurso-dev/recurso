@@ -115,3 +115,24 @@ describe("Checkout (money-critical public flow)", () => {
         });
     });
 });
+
+describe("Checkout seller identity", () => {
+    afterEach(() => {
+        cleanup();
+        vi.restoreAllMocks();
+    });
+
+    it("names the seller the buyer is paying", async () => {
+        global.fetch = vi.fn(() =>
+            Promise.resolve({ ok: true, json: () => Promise.resolve({ data: invoice({ seller_name: "Acme Analytics" }) }) })
+        );
+        renderAt("inv_seller");
+        expect(await screen.findByRole("heading", { name: "Pay Acme Analytics" })).toBeInTheDocument();
+    });
+
+    it("falls back to a generic title without a seller name", async () => {
+        global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ data: invoice() }) }));
+        renderAt("inv_plain");
+        expect(await screen.findByRole("heading", { name: "Checkout" })).toBeInTheDocument();
+    });
+});
