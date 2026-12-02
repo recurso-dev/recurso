@@ -76,6 +76,14 @@ func init() {
 	}
 }
 
+// appBaseURL is where the SPA is served. Every link a person clicks in an email
+// (hosted checkout, customer portal, dashboard pages) is an SPA route that the
+// API does not serve, so these never use BASE_URL unless nothing else is set, as
+// in local dev.
+func appBaseURL(baseURL string) string {
+	return getEnvDefault("DASHBOARD_URL", getEnvDefault("PORTAL_URL", baseURL))
+}
+
 func getEnvDefault(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -208,7 +216,9 @@ func main() {
 		log.Println("Using Console Email Sender (emails are logged, not sent — set SMTP_HOST for real delivery)")
 	}
 	baseURL := getEnvDefault("BASE_URL", "http://localhost:8080")
+	appURL := appBaseURL(baseURL)
 	notificationService := service.NewNotificationService(emailSender, baseURL)
+	notificationService.SetAppBaseURL(appURL)
 	// notificationService is wired to subscriptionService, webhookHandler, schedulers, and cancellationHandler below
 
 	// Ledger (P5) — dual-write: PG (always) + TigerBeetle (optional)
@@ -293,6 +303,9 @@ func main() {
 		log.Println("BYO gateway vault enabled")
 	}
 	gatewayConnService := service.NewGatewayConnectionService(db.NewGatewayConnectionRepository(database), gatewayVault)
+	if !demo.Enabled() {
+		gatewayConnService.SetStripeKeyChecker(gateway.CheckStripeSecretKey)
+	}
 	gatewayResolver := gateway.NewGatewayResolver(gatewayConnService, paymentGateway)
 	// tenantGateway is a drop-in port.PaymentGateway: every consumer below that
 	// took paymentGateway now takes this wrapper, which routes per-tenant with
@@ -518,9 +531,8 @@ func main() {
 		}
 	}
 	// Phase 2 auth: password reset + TOTP MFA. The reset link points at the
-	// admin dashboard (DASHBOARD_URL), falling back to the API base URL for dev.
-	dashboardURL := getEnvDefault("DASHBOARD_URL", baseURL)
-	authService.ConfigurePasswordReset(passwordResetRepo, notificationService, dashboardURL)
+	// admin dashboard.
+	authService.ConfigurePasswordReset(passwordResetRepo, notificationService, appURL)
 	// Email verification reuses the dashboard host (set above) for its verify
 	// link, so it must be configured after ConfigurePasswordReset.
 	authService.ConfigureEmailVerification(emailVerificationRepo, notificationService)
@@ -825,6 +837,8 @@ func main() {
 	// Successful retries settle through the same ledger-posting MarkInvoicePaid
 	// as checkout and the payment webhooks (idempotent across all three).
 	retryWorker.SetSettler(subscriptionService)
+	retryWorker.SetWriteOffLedger(ledgerService) // running out of retries posts the ledger reversal
+	retryWorker.SetNonPaymentCanceler(subscriptionService)
 	webhookWorker := worker.NewWebhookWorker(eventDeliveryRepo, webhookEndpointRepo, eventRepo)
 	if demo.Enabled() {
 		webhookWorker.DisableDeliveries() // endpoints inspectable, zero egress
@@ -994,7 +1008,7 @@ func main() {
 		subscriptionRepo.(*db.SubscriptionRepository),
 		notificationService,
 		locker,
-		baseURL,
+		appURL,
 	)
 	preChargeScheduler.Start()
 	defer preChargeScheduler.Stop()
@@ -1005,10 +1019,11 @@ func main() {
 		notificationService,
 		locker,
 		scheduler.DefaultDunningConfig(),
-		baseURL,
+		appURL,
 	)
 	dunningScheduler.SetPaymentAttempts(db.NewPaymentAttemptRepository(database))          // skip dunning for a settling ACH (Inc 3b)
 	dunningScheduler.SetWriteOffLedger(ledgerService, invoiceRepo.(*db.InvoiceRepository)) // auto-write-off posts its ledger reversal (#466 follow-up)
+	dunningScheduler.SetNonPaymentCanceler(subscriptionService)
 	dunningScheduler.Start()
 	defer dunningScheduler.Stop()
 
@@ -1019,7 +1034,7 @@ func main() {
 		subscriptionService,
 		notificationService,
 		locker,
-		baseURL,
+		appURL,
 	)
 	trialScheduler.Start()
 	defer trialScheduler.Stop()
@@ -1029,7 +1044,7 @@ func main() {
 		customerRepo,
 		notificationService,
 		locker,
-		baseURL,
+		appURL,
 	)
 	cardExpiryScheduler.Start()
 	defer cardExpiryScheduler.Stop()
@@ -1064,6 +1079,14 @@ func main() {
 		ChargeSavedPaymentMethod(ctx context.Context, stripeCustomerID, paymentMethodID string, amount int64, currency, invoiceID, idempotencyKey string) (*port.PaymentResult, error)
 	})
 	renewalService.SetSavedMethodCharging(renewalCharger, customerRepo, subscriptionService)
+	renewalService.SetPaymentIDRecorder(invoiceRepo)
+	// Failed-renewal alerts: OPERATOR_ALERT_EMAIL, else the signup alert address.
+	// Delivery needs SMTP_HOST (else console-only).
+	if alertEmail := getEnvDefault("OPERATOR_ALERT_EMAIL", os.Getenv("SIGNUP_NOTIFY_EMAIL")); alertEmail != "" {
+		renewalService.SetFailureAlerter(service.NewRenewalFailureAlerter(emailSender, alertEmail))
+		log.Printf("Failed-renewal alerts enabled → %s", alertEmail) //nolint:gosec // G706: operator-configured address
+	}
+	subscriptionService.SetFinalInvoiceCharger(renewalService)
 	walletService.SetSavedMethodCharging(renewalCharger, customerRepo)
 	// B1 autopay: route every off-session charge to the gateway the card was
 	// saved on (BYO connection or platform). One shared router across the
@@ -1133,7 +1156,7 @@ func main() {
 	// Track D · D1: proactively email the tenant when they near or cross a state's
 	// economic-nexus threshold, so a registration obligation is never missed.
 	nexusScheduler.SetAlertService(service.NewNexusAlertService(
-		nexusStatusService, taxNexusRepo, userRepo, notificationService, baseURL,
+		nexusStatusService, taxNexusRepo, userRepo, notificationService, appURL,
 	))
 	nexusScheduler.Start()
 	defer nexusScheduler.Stop()
@@ -1344,7 +1367,7 @@ func main() {
 		}
 		log.Println("OAUTH_STATE_SECRET not set — using an ephemeral per-boot secret")
 	}
-	oauthHandler := handler.NewOAuthHandler(authService, oauthRegistry, dashboardURL, oauthStateSecret, secureCookie)
+	oauthHandler := handler.NewOAuthHandler(authService, oauthRegistry, appURL, oauthStateSecret, secureCookie)
 	for _, st := range oauthRegistry.Statuses() {
 		if st.Enabled {
 			log.Printf("OAuth provider enabled: %s", st.Name)
@@ -1367,7 +1390,7 @@ func main() {
 		log.Println("SAML_SP_KEY/SAML_SP_CERT not set — generated an ephemeral self-signed SP certificate at boot")
 	}
 	ssoService := service.NewSSOService(ssoConnectionRepo, userRepo, ssoReplayStore, spKey, spCert, oauthRedirectBase)
-	ssoHandler := handler.NewSSOHandler(ssoService, authService, dashboardURL, secureCookie)
+	ssoHandler := handler.NewSSOHandler(ssoService, authService, appURL, secureCookie)
 	gatewayConnHandler := handler.NewGatewayConnectionHandler(gatewayConnService)                       // BYO increment 4
 	integrationConnHandler := handler.NewIntegrationConnectionHandler(integrationConnService)           // BYO increment 5 (tax/CRM/storage)
 	advancedBillingHandler := handler.NewAdvancedBillingHandler(advancedBillingService, invoiceService) // P15
@@ -1382,11 +1405,8 @@ func main() {
 
 	// Portal (P25)
 	// PORTAL_URL is where the customer-facing portal SPA is served; magic
-	// link emails point there. Defaults to the API base URL for dev.
-	portalBaseURL := getEnvDefault("PORTAL_URL", baseURL)
-	// Every customer-facing email link — hosted checkout (Pay Now) and portal
-	// (update-payment-method) — is an SPA route on app.recurso.dev, not the API.
-	notificationService.SetAppBaseURL(getEnvDefault("DASHBOARD_URL", portalBaseURL))
+	// link emails point there.
+	portalBaseURL := getEnvDefault("PORTAL_URL", appURL)
 	portalService := service.NewPortalService(customerRepo, invoiceRepo, magicLinkRepo, portalSessionRepo, disputeRepo, giftService, emailSender, portalBaseURL)
 	portalAPIHandler := handler.NewPortalAPIHandler(portalService)
 	// ENG-5: wire the Stripe SetupIntent card-update flow. The mock gateway
@@ -1400,8 +1420,9 @@ func main() {
 	portalAPIHandler.SetPaymentMethodSetup(customerRepo, portalStripeSetup, os.Getenv("STRIPE_PUBLISHABLE_KEY"))
 	// B1 autopay: save cards on the tenant's BYO Stripe gateway when connected,
 	// recording the connection so renewal charges the same account.
+	var checkoutAutopay *handler.CheckoutAutopay
 	if portalStripeSetup != nil {
-		portalAPIHandler.SetPaymentSetupResolver(handler.NewBYOSetupResolver(
+		setupResolver := handler.NewBYOSetupResolver(
 			func(ctx context.Context, tenantID uuid.UUID) port.PaymentGateway {
 				return gatewayResolver.StripeFor(ctx, tenantID)
 			},
@@ -1411,7 +1432,11 @@ func main() {
 			},
 			portalStripeSetup,
 			os.Getenv("STRIPE_PUBLISHABLE_KEY"),
-		))
+		)
+		portalAPIHandler.SetPaymentSetupResolver(setupResolver)
+		// Paying a subscription invoice at checkout also saves the card for renewals.
+		checkoutAutopay = handler.NewCheckoutAutopay(customerRepo, setupResolver)
+		checkoutHandler.SetAutopay(checkoutAutopay)
 	}
 	// ENG-5 Phase 3a: portal UPI-mandate re-authorization. Gated on real
 	// Razorpay keys — the mock gateway's AuthURL would strand customers on a
@@ -1524,7 +1549,7 @@ func main() {
 	mandateHandler := handler.NewMandateHandler(mandateService)
 	offlinePaymentHandler := handler.NewOfflinePaymentHandler(offlinePaymentService)
 	orgHandler := handler.NewOrganizationHandler(orgService)
-	accountingHandler := handler.NewAccountingHandler(acctConnRepo, accountingService, oauthStateSecret, dashboardURL)
+	accountingHandler := handler.NewAccountingHandler(acctConnRepo, accountingService, oauthStateSecret, appURL)
 	churnHandler := handler.NewChurnHandler(churnService, database)
 
 	// Payment Handlers
@@ -1536,7 +1561,8 @@ func main() {
 	webhookHandler.SetCreditNoteService(creditNoteService)                          // consume gateway refund events (refund.processed/failed, charge.refunded)
 	webhookHandler.SetInboundWebhookDedup(db.NewInboundWebhookRepository(database)) // skip redelivered gateway webhooks (ENG-162)
 	webhookHandler.SetGatewayConnections(gatewayConnService)                        // BYO increment 3: per-connection webhook secrets
-	webhookHandler.SetPaymentAttempts(db.NewPaymentAttemptRepository(database))     // ACH async settlement (Inc 3b)
+	webhookHandler.SetCheckoutAutopay(checkoutAutopay)
+	webhookHandler.SetPaymentAttempts(db.NewPaymentAttemptRepository(database)) // ACH async settlement (Inc 3b)
 
 	// Revenue Recognition Handler
 	revrecHandler := handler.NewRevRecHandler(revrecService)

@@ -27,7 +27,7 @@ type InvoiceRepository struct {
 func (r *InvoiceRepository) SumUnscheduledDeferral(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	var n int64
 	err := r.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(subtotal), 0)
+		SELECT COALESCE(SUM(total - tax_amount), 0)
 		FROM invoices i
 		WHERE i.tenant_id = $1
 		  AND i.subscription_id IS NOT NULL
@@ -69,9 +69,9 @@ const invoiceInsertQuery = `
 		created_at, due_date, next_retry_at, retry_count,
 		ack_date, e_invoice_retry_count, e_invoice_next_retry_at, e_invoice_error_message,
 		dunning_action_id, dunning_context_key, last_payment_error, dunning_managed_by,
-		credit_applied, mandate_cycle_key, billing_reason, tax_type, entity_id
+		credit_applied, mandate_cycle_key, billing_reason, tax_type, entity_id, renewal_cycle_key
 	)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)
 `
 
 // allocateInvoiceNumber draws the next number in the issuing entity's gapless
@@ -141,7 +141,7 @@ func insertInvoiceRow(ctx context.Context, ex execer, inv *domain.Invoice) error
 		inv.CreatedAt, inv.DueDate, inv.NextRetryAt, inv.RetryCount,
 		inv.AckDate, inv.EInvoiceRetryCount, inv.EInvoiceNextRetryAt, inv.EInvoiceErrorMessage,
 		nilIfEmpty(inv.DunningActionID), nilIfEmpty(inv.DunningContextKey), nilIfEmpty(inv.LastPaymentError), managedBy,
-		inv.CreditApplied, nilIfEmpty(inv.MandateCycleKey), nilIfEmpty(inv.BillingReason), inv.TaxType, inv.EntityID,
+		inv.CreditApplied, nilIfEmpty(inv.MandateCycleKey), nilIfEmpty(inv.BillingReason), inv.TaxType, inv.EntityID, nilIfEmpty(inv.RenewalCycleKey),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert invoice: %w", err)
@@ -226,6 +226,21 @@ func (r *InvoiceRepository) CreateWithTx(ctx context.Context, tx *sql.Tx, inv *d
 		}
 	}
 	return nil
+}
+
+// GetByRenewalCycleKey returns the renewal invoice already raised for a billing
+// period, or nil when that period has not been invoiced.
+func (r *InvoiceRepository) GetByRenewalCycleKey(ctx context.Context, tenantID uuid.UUID, key string) (*domain.Invoice, error) {
+	var id uuid.UUID
+	err := r.db.QueryRowContext(ctx,
+		`SELECT id FROM invoices WHERE tenant_id = $1 AND renewal_cycle_key = $2`, tenantID, key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up renewal invoice: %w", err)
+	}
+	return r.GetByID(ctx, id)
 }
 
 func (r *InvoiceRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Invoice, error) {
@@ -402,7 +417,7 @@ func (r *InvoiceRepository) MarkPaid(ctx context.Context, tenantID, invoiceID uu
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE invoices
 		SET status = 'paid', amount_paid = total - credit_applied, paid_at = $2, updated_at = NOW()
-		WHERE id = $1 AND tenant_id = $3 AND status <> 'paid'
+		WHERE id = $1 AND tenant_id = $3 AND status NOT IN ('paid', 'void')
 	`, invoiceID, paidAt, tenantID)
 	if err != nil {
 		return false, fmt.Errorf("failed to mark invoice paid: %w", err)
@@ -779,7 +794,8 @@ func (r *InvoiceRepository) GetOverdueInvoices(ctx context.Context) ([]domain.Ov
 			i.id, i.tenant_id, i.customer_id,
 			c.name as customer_name, c.email as customer_email,
 			i.invoice_number, i.total as amount, i.currency,
-			i.due_date, i.retry_count, i.next_retry_at, (i.mandate_cycle_key IS NOT NULL)
+			i.due_date, i.retry_count, i.next_retry_at, (i.mandate_cycle_key IS NOT NULL),
+			(COALESCE(c.stripe_customer_id, '') <> '' AND COALESCE(c.default_payment_method, '') <> '')
 		FROM invoices i
 		JOIN customers c ON i.customer_id = c.id
 		WHERE i.status IN ('open', 'past_due')
@@ -827,7 +843,8 @@ func (r *InvoiceRepository) ClaimOverdueForDunning(ctx context.Context, lease ti
 		SELECT i.id, i.tenant_id, i.customer_id,
 		       c.name AS customer_name, c.email AS customer_email,
 		       i.invoice_number, i.total AS amount, i.currency,
-		       i.due_date, i.retry_count, i.next_retry_at, i.is_mandate
+		       i.due_date, i.retry_count, i.next_retry_at, i.is_mandate,
+		       (COALESCE(c.stripe_customer_id, '') <> '' AND COALESCE(c.default_payment_method, '') <> '')
 		FROM claimed i
 		JOIN customers c ON i.customer_id = c.id
 		ORDER BY i.due_date ASC`
@@ -851,7 +868,7 @@ func scanOverdueInvoices(rows *sql.Rows) ([]domain.OverdueInvoice, error) {
 			&inv.ID, &inv.TenantID, &inv.CustomerID,
 			&name, &inv.CustomerEmail,
 			&inv.InvoiceNumber, &inv.Amount, &inv.Currency,
-			&inv.DueDate, &inv.RetryCount, &inv.NextRetryAt, &inv.IsMandate,
+			&inv.DueDate, &inv.RetryCount, &inv.NextRetryAt, &inv.IsMandate, &inv.HasSavedCard,
 		); err != nil {
 			return nil, err
 		}
