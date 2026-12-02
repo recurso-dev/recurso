@@ -4,6 +4,7 @@ import { Layers } from "lucide-react";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { COUNTRIES } from "@/lib/countries";
+import { LEGAL_URLS } from "@/lib/legal";
 import { FormField } from "@/components/patterns/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -152,21 +153,24 @@ export default function Register() {
                 />
               </FormField>
 
-              <div className="flex items-start gap-3">
-                <input
-                  id="terms"
-                  name="terms"
-                  type="checkbox"
-                  required
-                  className="mt-0.5 h-4 w-4 rounded border-input text-primary accent-primary focus:ring-ring"
-                />
-                <label htmlFor="terms" className="text-sm text-muted-foreground">
-                  I agree to the{" "}
-                  <a href="#" className="font-medium text-primary hover:text-primary/80">Terms</a>{" "}
-                  and{" "}
-                  <a href="#" className="font-medium text-primary hover:text-primary/80">Privacy Policy</a>.
-                </label>
-              </div>
+              {/* Only ask for agreement once there are published terms to agree to. */}
+              {LEGAL_URLS && (
+                <div className="flex items-start gap-3">
+                  <input
+                    id="terms"
+                    name="terms"
+                    type="checkbox"
+                    required
+                    className="mt-0.5 h-4 w-4 rounded border-input text-primary accent-primary focus:ring-ring"
+                  />
+                  <label htmlFor="terms" className="text-sm text-muted-foreground">
+                    I agree to the{" "}
+                    <a href={LEGAL_URLS.terms} target="_blank" rel="noreferrer" className="font-medium text-primary hover:text-primary/80">Terms</a>{" "}
+                    and{" "}
+                    <a href={LEGAL_URLS.privacy} target="_blank" rel="noreferrer" className="font-medium text-primary hover:text-primary/80">Privacy Policy</a>.
+                  </label>
+                </div>
+              )}
 
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Creating…" : "Create workspace"}
