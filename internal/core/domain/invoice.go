@@ -97,6 +97,10 @@ type Invoice struct {
 	// second invoice, so it can't charge again (ENG-164). Empty for all
 	// non-mandate invoices, which the partial unique index leaves unconstrained.
 	MandateCycleKey string `json:"-" db:"mandate_cycle_key"`
+	// RenewalCycleKey is the per-period claim key for scheduled renewals. It is
+	// unique, so a retried renewal reuses the period's invoice instead of raising
+	// a second one. Empty on every other invoice.
+	RenewalCycleKey string `json:"-" db:"renewal_cycle_key"`
 
 	CreatedAt time.Time `json:"created_at"`
 	// UpdatedAt is bumped by InvoiceRepository.Update. The accounting sync
@@ -193,6 +197,9 @@ type OverdueInvoice struct {
 	// mandate_cycle_key). The dunning worker's gateway retry can't collect one, so
 	// the scheduler keeps it on email dunning instead (ENG-168).
 	IsMandate bool
+	// HasSavedCard marks a customer whose card renewals charge automatically.
+	// Without one, nothing has tried to collect this invoice.
+	HasSavedCard bool
 }
 
 // CollectionsQueueItem is one currently-failing invoice as shown on the
