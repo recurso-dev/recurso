@@ -356,14 +356,19 @@ func main() {
 		log.Println("Using Mock GSP Adapter (NIC_PRIVATE_KEY_PATH not set)")
 	}
 
-	// FX Provider — OXR if key set (with static rates as fallback when the
-	// live fetch fails), else static rates. OXR caches rates in-memory for 1h.
+	// FX Provider — OXR if key set, else the keyless ECB reference rates when
+	// FX_PROVIDER=allratestoday (both with static rates as fallback when the
+	// live fetch fails), else static rates. Live providers cache for 1h.
 	var fxProvider port.ExchangeRateProvider
 	var fxFallback port.ExchangeRateProvider
 	if oxrKey := os.Getenv("OPENEXCHANGERATES_APP_ID"); oxrKey != "" {
 		fxProvider = fx.NewOpenExchangeRatesProvider(oxrKey)
 		fxFallback = fx.NewStaticRatesProvider()
 		log.Println("Using OpenExchangeRates FX provider (static rates fallback)")
+	} else if strings.EqualFold(os.Getenv("FX_PROVIDER"), "allratestoday") {
+		fxProvider = fx.NewECBRatesProvider()
+		fxFallback = fx.NewStaticRatesProvider()
+		log.Println("Using ECB reference rates FX provider (static rates fallback)")
 	} else {
 		fxProvider = fx.NewStaticRatesProvider()
 		log.Println("Using Static FX rates provider")
