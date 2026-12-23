@@ -32,11 +32,15 @@ import {
 
 // Recorded reconciliation runs don't persist a reporting currency, and the
 // ledger is single functional currency (ADR-010) — so discrepancy amounts are
-// formatted in the tenant's functional currency (USD default), exponent-aware.
-const RUN_CURRENCY = "USD";
-
+// formatted in the tenant's functional currency (fetched from account, USD fallback).
 export default function ReconciliationRunPage() {
   const { id } = useParams();
+
+  const { data: accountData } = useQuery({
+    queryKey: ["account"],
+    queryFn: async () => (await endpoints.getAccount()).data?.data || {},
+  });
+  const runCurrency = accountData?.base_currency || accountData?.currency || "USD";
 
   const {
     object: run,
@@ -218,13 +222,13 @@ export default function ReconciliationRunPage() {
                           )}
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm text-foreground">
-                          {formatMinorUnits(d.expected_amount, RUN_CURRENCY)}
+                          {formatMinorUnits(d.expected_amount, runCurrency)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm text-foreground">
-                          {formatMinorUnits(d.found_amount, RUN_CURRENCY)}
+                          {formatMinorUnits(d.found_amount, runCurrency)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm text-foreground">
-                          {formatDifference(d, RUN_CURRENCY)}
+                          {formatDifference(d, runCurrency)}
                         </TableCell>
                       </TableRow>
                     );
