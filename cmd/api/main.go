@@ -870,7 +870,6 @@ func main() {
 				}
 				return nil
 			})
-			defer crmWorker.Stop()
 			log.Println("HubSpot CRM sync configured (EXPERIMENTAL, daily; per-tenant + env)")
 		}
 	}
@@ -906,7 +905,6 @@ func main() {
 			}
 			return nil
 		})
-		defer exportWorker.Stop()
 		log.Println("S3 finance export configured (EXPERIMENTAL, daily; per-tenant + env)")
 	}
 
@@ -924,42 +922,9 @@ func main() {
 	// the accounting service per connection.
 	acctSyncWorker := worker.NewAccountingSyncWorker(acctConnRepo, accountingService, 24*time.Hour)
 
-	// Start Workers in Background. They all select on ctx.Done(), so a single
-	// cancellable context tied to the shutdown signal (cancelWorkers below) lets
-	// them stop their tick loops and drain in-flight work on SIGINT/SIGTERM
-	// instead of being killed mid-operation.
-	workerCtx, cancelWorkers := context.WithCancel(context.Background())
-	// workersWG lets shutdown block until every worker's Start loop has
-	// returned after workerCtx is cancelled, so main() doesn't exit (killing
-	// the process and any in-flight tick) before workers finish draining.
-	var workersWG sync.WaitGroup
-	startWorker := func(start func(context.Context)) {
-		workersWG.Add(1)
-		go func() {
-			defer workersWG.Done()
-			start(workerCtx)
-		}()
-	}
-	startWorker(retryWorker.Start)
-	// Optional experimental workers: registered here rather than started at
-	// their wiring site so they share workerCtx and the drain wait group.
-	if crmWorker != nil {
-		startWorker(crmWorker.Start)
-	}
-	if exportWorker != nil {
-		startWorker(exportWorker.Start)
-	}
-	startWorker(webhookWorker.Start)
-	startWorker(churnWorker.Start)
-	startWorker(revrecWorker.Start)
-	startWorker(einvoiceWorker.Start)
-	startWorker(euEInvoiceWorker.Start)
-	startWorker(dunningCampaignWorker.Start)
-	if !demo.Enabled() {
-		startWorker(acctSyncWorker.Start) // parked in DEMO_MODE: no SaaS egress
-	}
-
-	// Distributed Locking & Redis. A working Redis makes the scheduler lock and
+	// Distributed Locking & Redis. Initialized before workers start so daily
+	// sweeps (accounting, CRM, S3 export, churn) only run on one instance at a
+	// time when Redis is configured. A working Redis makes the scheduler lock and
 	// the idempotency store real across instances; without it the app falls back
 	// to a no-op locker + per-instance in-memory store, which is only safe on a
 	// single instance (see ENG-161). REQUIRE_REDIS lets a multi-instance
@@ -1003,6 +968,50 @@ func main() {
 		locker = memory.NewNoOpLocker()
 		idempotencyStore = memory.NewInMemoryIdempotencyStore(24 * time.Hour)
 		log.Println("⚠️  Using In-Memory Locker and Idempotency (Redis not configured) — safe on a single instance only; set REDIS_URL for multi-instance")
+	}
+
+	churnWorker.SetLocker(locker)
+	acctSyncWorker.SetLocker(locker)
+	if crmWorker != nil {
+		crmWorker.SetLocker(locker)
+	}
+	if exportWorker != nil {
+		exportWorker.SetLocker(locker)
+	}
+
+	// Start Workers in Background. They all select on ctx.Done(), so a single
+	// cancellable context tied to the shutdown signal (cancelWorkers below) lets
+	// them stop their tick loops and drain in-flight work on SIGINT/SIGTERM
+	// instead of being killed mid-operation.
+	workerCtx, cancelWorkers := context.WithCancel(context.Background())
+	// workersWG lets shutdown block until every worker's Start loop has
+	// returned after workerCtx is cancelled, so main() doesn't exit (killing
+	// the process and any in-flight tick) before workers finish draining.
+	var workersWG sync.WaitGroup
+	startWorker := func(start func(context.Context)) {
+		workersWG.Add(1)
+		go func() {
+			defer workersWG.Done()
+			start(workerCtx)
+		}()
+	}
+	startWorker(retryWorker.Start)
+	// Optional experimental workers: registered here rather than started at
+	// their wiring site so they share workerCtx and the drain wait group.
+	if crmWorker != nil {
+		startWorker(crmWorker.Start)
+	}
+	if exportWorker != nil {
+		startWorker(exportWorker.Start)
+	}
+	startWorker(webhookWorker.Start)
+	startWorker(churnWorker.Start)
+	startWorker(revrecWorker.Start)
+	startWorker(einvoiceWorker.Start)
+	startWorker(euEInvoiceWorker.Start)
+	startWorker(dunningCampaignWorker.Start)
+	if !demo.Enabled() {
+		startWorker(acctSyncWorker.Start) // parked in DEMO_MODE: no SaaS egress
 	}
 
 	// Pre-charge Scheduler (P30 - RBI compliance: 24hr notifications)

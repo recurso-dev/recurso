@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/recurso-dev/recurso/internal/core/domain"
+	"github.com/recurso-dev/recurso/internal/core/port"
 )
 
 // CRMSyncWorker pushes billing state into the CRM daily (Track D4): every
@@ -43,6 +44,7 @@ type CRMSyncWorker struct {
 	// back to crm. Optional.
 	crmFor   func(ctx context.Context, tenantID uuid.UUID) CRMContactUpserter
 	interval time.Duration
+	locker   port.Locker
 	tickerMu sync.Mutex
 	ticker   *time.Ticker
 	done     chan bool
@@ -65,6 +67,11 @@ func NewCRMSyncWorker(tenants exportTenantLister, customers crmCustomerSource, s
 // client; a tenant with neither is skipped.
 func (w *CRMSyncWorker) SetPerTenantCRM(fn func(ctx context.Context, tenantID uuid.UUID) CRMContactUpserter) {
 	w.crmFor = fn
+}
+
+// SetLocker enables distributed locking across instances for scheduled CRM sync runs.
+func (w *CRMSyncWorker) SetLocker(locker port.Locker) {
+	w.locker = locker
 }
 
 // crmForTenant picks the tenant's own client (BYO) when available, else env.
@@ -95,9 +102,11 @@ func (w *CRMSyncWorker) Start(ctx context.Context) {
 		case <-w.done:
 			return
 		case <-ticker.C:
-			if _, err := w.RunOnce(ctx); err != nil {
-				slog.ErrorContext(ctx, "crm sync sweep failed", "error", err)
-			}
+			runWithWorkerLock(ctx, w.locker, "worker:crm-sync", 30*time.Minute, func(ctx context.Context) {
+				if _, err := w.RunOnce(ctx); err != nil {
+					slog.ErrorContext(ctx, "crm sync sweep failed", "error", err)
+				}
+			})
 		}
 	}
 }

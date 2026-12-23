@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/recurso-dev/recurso/internal/adapter/export"
 	"github.com/recurso-dev/recurso/internal/core/domain"
+	"github.com/recurso-dev/recurso/internal/core/port"
 )
 
 // ExportWorker ships each tenant's general ledger to operator-owned object
@@ -45,6 +46,7 @@ type ExportWorker struct {
 	s3For    func(ctx context.Context, tenantID uuid.UUID) ExportUploader
 	prefix   string
 	interval time.Duration
+	locker   port.Locker
 	tickerMu sync.Mutex
 	ticker   *time.Ticker
 	done     chan bool
@@ -82,9 +84,11 @@ func (w *ExportWorker) Start(ctx context.Context) {
 		case <-w.done:
 			return
 		case <-ticker.C:
-			if _, err := w.RunOnce(ctx); err != nil {
-				slog.ErrorContext(ctx, "s3 export sweep failed", "error", err)
-			}
+			runWithWorkerLock(ctx, w.locker, "worker:s3-export", 30*time.Minute, func(ctx context.Context) {
+				if _, err := w.RunOnce(ctx); err != nil {
+					slog.ErrorContext(ctx, "s3 export sweep failed", "error", err)
+				}
+			})
 		}
 	}
 }
@@ -103,6 +107,11 @@ func (w *ExportWorker) announce() {
 // tenant with neither is skipped.
 func (w *ExportWorker) SetPerTenantStorage(fn func(ctx context.Context, tenantID uuid.UUID) ExportUploader) {
 	w.s3For = fn
+}
+
+// SetLocker enables distributed locking across instances for scheduled export runs.
+func (w *ExportWorker) SetLocker(locker port.Locker) {
+	w.locker = locker
 }
 
 // uploaderForTenant picks the tenant's own storage (BYO) when available, else
