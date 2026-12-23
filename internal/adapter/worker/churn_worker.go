@@ -59,6 +59,9 @@ func (w *ChurnWorker) RunAnalysis(ctx context.Context) {
 	}
 
 	for _, tenant := range tenants {
+		if ctx.Err() != nil {
+			return
+		}
 		slog.Info("analyzing churn for tenant", "tenant_name", tenant.Name, "tenant_id", tenant.ID)
 		w.AnalyzeTenantCustomers(ctx, tenant.ID)
 	}
@@ -77,6 +80,9 @@ func (w *ChurnWorker) AnalyzeTenantCustomers(ctx context.Context, tenantID uuid.
 	limit := 100
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		customers, err := w.customerRepo.List(ctx, tenantID, domain.CustomerFilter{Limit: limit, Offset: offset})
 		if err != nil {
 			slog.Error("failed to list customers for churn analysis", "error", err)
@@ -87,6 +93,9 @@ func (w *ChurnWorker) AnalyzeTenantCustomers(ctx context.Context, tenantID uuid.
 		}
 
 		for _, customer := range customers {
+			if ctx.Err() != nil {
+				return
+			}
 			if err := w.churnService.AnalyzeCustomer(ctx, customer.ID); err != nil {
 				slog.Error("failed to analyze customer", "customer_id", customer.ID, "error", err)
 			}

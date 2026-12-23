@@ -43,6 +43,7 @@ type CRMSyncWorker struct {
 	// back to crm. Optional.
 	crmFor   func(ctx context.Context, tenantID uuid.UUID) CRMContactUpserter
 	interval time.Duration
+	tickerMu sync.Mutex
 	ticker   *time.Ticker
 	done     chan bool
 	stopOnce sync.Once
@@ -81,8 +82,11 @@ func (w *CRMSyncWorker) crmForTenant(ctx context.Context, tenantID uuid.UUID) CR
 // cancels an in-flight sweep instead of letting it run to completion during
 // drain (each tenant's RunOnce derives from ctx).
 func (w *CRMSyncWorker) Start(ctx context.Context) {
-	w.ticker = time.NewTicker(w.interval)
-	defer w.ticker.Stop()
+	ticker := time.NewTicker(w.interval)
+	w.tickerMu.Lock()
+	w.ticker = ticker
+	w.tickerMu.Unlock()
+	defer ticker.Stop()
 	w.announce()
 	for {
 		select {
@@ -90,7 +94,7 @@ func (w *CRMSyncWorker) Start(ctx context.Context) {
 			return
 		case <-w.done:
 			return
-		case <-w.ticker.C:
+		case <-ticker.C:
 			if _, err := w.RunOnce(ctx); err != nil {
 				slog.ErrorContext(ctx, "crm sync sweep failed", "error", err)
 			}
@@ -105,9 +109,11 @@ func (w *CRMSyncWorker) announce() {
 
 func (w *CRMSyncWorker) Stop() {
 	w.stopOnce.Do(func() {
+		w.tickerMu.Lock()
 		if w.ticker != nil {
 			w.ticker.Stop()
 		}
+		w.tickerMu.Unlock()
 		close(w.done)
 		slog.Info("crm sync worker stopped")
 	})

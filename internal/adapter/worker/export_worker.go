@@ -45,6 +45,7 @@ type ExportWorker struct {
 	s3For    func(ctx context.Context, tenantID uuid.UUID) ExportUploader
 	prefix   string
 	interval time.Duration
+	tickerMu sync.Mutex
 	ticker   *time.Ticker
 	done     chan bool
 	stopOnce sync.Once
@@ -68,8 +69,11 @@ func NewExportWorker(tenants exportTenantLister, ledger exportLedgerSource, s3 *
 // cancels an in-flight sweep instead of letting it run to completion during
 // drain (each tenant's RunOnce derives from ctx).
 func (w *ExportWorker) Start(ctx context.Context) {
-	w.ticker = time.NewTicker(w.interval)
-	defer w.ticker.Stop()
+	ticker := time.NewTicker(w.interval)
+	w.tickerMu.Lock()
+	w.ticker = ticker
+	w.tickerMu.Unlock()
+	defer ticker.Stop()
 	w.announce()
 	for {
 		select {
@@ -77,7 +81,7 @@ func (w *ExportWorker) Start(ctx context.Context) {
 			return
 		case <-w.done:
 			return
-		case <-w.ticker.C:
+		case <-ticker.C:
 			if _, err := w.RunOnce(ctx); err != nil {
 				slog.ErrorContext(ctx, "s3 export sweep failed", "error", err)
 			}
@@ -117,9 +121,11 @@ func (w *ExportWorker) uploaderForTenant(ctx context.Context, tenantID uuid.UUID
 
 func (w *ExportWorker) Stop() {
 	w.stopOnce.Do(func() {
+		w.tickerMu.Lock()
 		if w.ticker != nil {
 			w.ticker.Stop()
 		}
+		w.tickerMu.Unlock()
 		close(w.done)
 		slog.Info("s3 export worker stopped")
 	})
