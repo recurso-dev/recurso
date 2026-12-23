@@ -10,6 +10,7 @@ vi.mock("../../lib/api", () => ({
     getReferrals: vi.fn(),
     qualifyReferral: vi.fn(),
     createReferral: vi.fn(),
+    generateReferralCode: vi.fn(),
     getCustomers: vi.fn().mockResolvedValue({ data: { data: [] } }),
   },
 }));
@@ -47,6 +48,13 @@ describe("Referrals page", () => {
     const qualify = screen.getByRole("button", { name: /^qualify$/i });
     fireEvent.click(qualify);
     await waitFor(() => expect(endpoints.qualifyReferral).toHaveBeenCalledWith("r1"));
+  });
+
+  it("opens the generate referral code sheet", async () => {
+    render(<Referrals />, { wrapper });
+    await waitFor(() => expect(screen.getByText("REF1")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /generate code/i }));
+    await waitFor(() => expect(screen.getByText("Generate referral code")).toBeInTheDocument());
   });
 
   it("shows the empty state with no referrals", async () => {

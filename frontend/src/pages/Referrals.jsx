@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCustomers } from "@/lib/useCustomers";
-import { Plus, Users, DollarSign, Clock, Share2 } from "lucide-react";
+import { Plus, Users, DollarSign, Clock, Share2, KeyRound, Copy } from "lucide-react";
 
 import { endpoints } from "../lib/api";
+import { errorMessage } from "@/lib/httpError";
 import { toast } from "@/components/ui/sonner";
 import { formatCurrency, formatDate, toMinorUnits } from "@/lib/utils";
 import { useUrlState, useResetPageOnChange } from "@/lib/useUrlState";
@@ -36,6 +37,9 @@ import {
 
 function Referrals() {
   const [showCreate, setShowCreate] = useState(false);
+  const [showGenerate, setShowGenerate] = useState(false);
+  const [codeCustomerId, setCodeCustomerId] = useState("");
+  const [generatedCode, setGeneratedCode] = useState(null);
   const [form, setForm] = useState({
     referrer_id: "",
     referred_id: "",
@@ -73,10 +77,38 @@ function Referrals() {
   const referrals = useMemo(() => data?.rows ?? [], [data]);
   const truncated = data?.truncated ?? false;
   const error = queryError
-    ? queryError?.response?.data?.error?.message || queryError?.message || "Failed to load referrals"
+    ? errorMessage(queryError, "Failed to load referrals")
     : null;
   // A sort change starts back at page 1 (URL-safe: separate tick, skips mount).
   useResetPageOnChange(setPage, [sortKey]);
+
+  const generateMutation = useMutation({
+    mutationFn: (customerId) => endpoints.generateReferralCode({ customer_id: customerId }),
+    onSuccess: (res) => {
+      const code = res?.data?.data?.code;
+      setGeneratedCode(code || null);
+      if (code) toast.success("Referral code issued.");
+    },
+    onError: (err) => {
+      toast.error(errorMessage(err, "Failed to generate referral code"));
+    },
+  });
+
+  const handleGenerate = (e) => {
+    e.preventDefault();
+    if (!codeCustomerId) return;
+    generateMutation.mutate(codeCustomerId);
+  };
+
+  const handleCopyCode = async () => {
+    if (!generatedCode) return;
+    try {
+      await navigator.clipboard.writeText(generatedCode);
+      toast.success("Copied referral code.");
+    } catch {
+      toast.error("Could not copy code.");
+    }
+  };
 
   const createMutation = useMutation({
     mutationFn: (payload) => endpoints.createReferral(payload),
@@ -86,7 +118,7 @@ function Referrals() {
       queryClient.invalidateQueries({ queryKey: ["referrals"] });
     },
     onError: (err) => {
-      toast.error(err?.response?.data?.error?.message || "Failed to create referral");
+      toast.error(errorMessage(err, "Failed to create referral"));
     },
   });
   const creating = createMutation.isPending;
@@ -98,7 +130,7 @@ function Referrals() {
       queryClient.invalidateQueries({ queryKey: ["referrals"] });
     },
     onError: (err) => {
-      toast.error(err?.response?.data?.error?.message || "Failed to qualify referral");
+      toast.error(errorMessage(err, "Failed to qualify referral"));
     },
   });
   // mutation.variables holds the id in flight, so the per-row disable is preserved.
@@ -197,10 +229,23 @@ function Referrals() {
         title="Referral Program"
         description="Manage your customer referral program and track rewards."
         actions={
-          <Button onClick={() => setShowCreate(true)}>
-            <Plus className="h-4 w-4" />
-            Create referral
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setGeneratedCode(null);
+                setCodeCustomerId("");
+                setShowGenerate(true);
+              }}
+            >
+              <KeyRound className="h-4 w-4" />
+              Generate code
+            </Button>
+            <Button onClick={() => setShowCreate(true)}>
+              <Plus className="h-4 w-4" />
+              Create referral
+            </Button>
+          </div>
         }
       />
 
@@ -243,6 +288,72 @@ function Referrals() {
           onPageChange: setPage,
         }}
       />
+
+      <Sheet open={showGenerate} onOpenChange={setShowGenerate}>
+        <SheetContent side="right" className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Generate referral code</SheetTitle>
+            <SheetDescription>
+              Issue a shareable referral code for an existing customer. It will appear in their portal.
+            </SheetDescription>
+          </SheetHeader>
+
+          <form
+            id="generate-referral-code-form"
+            onSubmit={handleGenerate}
+            className="flex-1 space-y-6 overflow-y-auto px-6 py-6"
+          >
+            <FormField label="Customer" htmlFor="code_customer_id" required>
+              <Select
+                value={codeCustomerId}
+                onValueChange={(v) => {
+                  setCodeCustomerId(v);
+                  setGeneratedCode(null);
+                }}
+              >
+                <SelectTrigger id="code_customer_id">
+                  <SelectValue placeholder="Select customer..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {customers.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name} ({c.email})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+
+            {generatedCode && (
+              <div className="rounded-md border border-border bg-muted/40 p-4">
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Issued code</p>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono text-sm font-semibold text-foreground">
+                    {generatedCode}
+                  </code>
+                  <Button type="button" size="sm" variant="outline" onClick={handleCopyCode}>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </Button>
+                </div>
+              </div>
+            )}
+          </form>
+
+          <SheetFooter>
+            <Button type="button" variant="outline" onClick={() => setShowGenerate(false)}>
+              Close
+            </Button>
+            <Button
+              type="submit"
+              form="generate-referral-code-form"
+              disabled={generateMutation.isPending || !codeCustomerId}
+            >
+              {generateMutation.isPending ? "Generating..." : "Generate code"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={showCreate} onOpenChange={setShowCreate}>
         <SheetContent side="right" className="w-full sm:max-w-lg">
