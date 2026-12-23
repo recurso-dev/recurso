@@ -441,3 +441,23 @@ func TestWalletClosedRejectsTopUpAndAutoRecharge(t *testing.T) {
 		t.Fatal("auto-recharge rule on a closed wallet must be rejected")
 	}
 }
+
+func TestWalletAutoRecharge_NoPlatformKey_ChargesBYOCard(t *testing.T) {
+	svc, repo, _, w := walletFixture(500)
+	th, amt := int64(10000), int64(50000)
+	w.AutoRechargeThreshold, w.AutoRechargeAmount = &th, &amt
+	repo.dueList = []domain.Wallet{*w}
+
+	byo := &fakeRenewalCharger{result: &port.PaymentResult{Success: true, PaymentID: "pay_byo"}}
+	connID := uuid.New()
+	svc.SetSavedMethodCharging(nil, &fakeRenewalLookup{stripeID: "cus_1", methodID: "pm_1", connID: &connID})
+	svc.SetChargerRouter(&fakeChargerRouter{charger: byo})
+
+	recharged, err := svc.ProcessAutoRecharges(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if recharged != 1 || byo.charges != 1 {
+		t.Fatalf("recharged/BYO charges = %d/%d, want 1/1", recharged, byo.charges)
+	}
+}

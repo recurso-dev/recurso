@@ -145,7 +145,7 @@ func (w *RetryWorker) chargeInvoice(ctx context.Context, inv *domain.Invoice) (*
 		return &port.PaymentResult{Success: true, PaymentID: noChargeDuePaymentID}, nil
 	}
 
-	if w.savedCharger != nil && w.customerLookup != nil {
+	if (w.savedCharger != nil || w.chargerRouter != nil) && w.customerLookup != nil {
 		stripeCustomerID, paymentMethodID, connID, err := w.customerLookup.GetSavedPaymentMethod(ctx, inv.CustomerID)
 		if err == nil && stripeCustomerID != "" && paymentMethodID != "" {
 			// B1: charge on the gateway the card was saved on (BYO or platform).

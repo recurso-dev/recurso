@@ -333,7 +333,7 @@ func (h *PortalAPIHandler) StartPaymentMethodSetup(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
 		return
 	}
-	if h.paymentSetup == nil || h.customerStore == nil {
+	if h.customerStore == nil {
 		respondError(c, http.StatusServiceUnavailable, codeInternalError, "self-serve card update isn't available on this deployment")
 		return
 	}
@@ -358,6 +358,10 @@ func (h *PortalAPIHandler) StartPaymentMethodSetup(c *gin.Context) {
 	// B1: create the SetupIntent on the tenant's gateway (BYO or platform).
 	// ConfirmPaymentMethod resolves the same gateway (GetActive is deterministic).
 	setup, _, pubKey := h.resolveSetup(ctx, cust)
+	if setup == nil {
+		respondError(c, http.StatusServiceUnavailable, codeInternalError, "self-serve card update isn't available on this deployment")
+		return
+	}
 
 	stripeCustomerID, err := setup.EnsureStripeCustomer(ctx, existing, cust.Email, name)
 	if err != nil {
@@ -395,7 +399,7 @@ func (h *PortalAPIHandler) StartBankAccountSetup(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
 		return
 	}
-	if h.paymentSetup == nil || h.customerStore == nil {
+	if h.customerStore == nil {
 		respondError(c, http.StatusServiceUnavailable, codeInternalError, "self-serve payment setup isn't available on this deployment")
 		return
 	}
@@ -458,7 +462,7 @@ func (h *PortalAPIHandler) ConfirmPaymentMethod(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
 		return
 	}
-	if h.paymentSetup == nil || h.customerStore == nil {
+	if h.customerStore == nil {
 		respondError(c, http.StatusServiceUnavailable, codeInternalError, "self-serve card update isn't available on this deployment")
 		return
 	}
@@ -480,6 +484,10 @@ func (h *PortalAPIHandler) ConfirmPaymentMethod(c *gin.Context) {
 		return
 	}
 	setup, connID, _ := h.resolveSetup(ctx, cust)
+	if setup == nil {
+		respondError(c, http.StatusServiceUnavailable, codeInternalError, "self-serve card update isn't available on this deployment")
+		return
+	}
 
 	saved, err := setup.FinalizeSetupIntent(ctx, req.SetupIntentID)
 	if err != nil {

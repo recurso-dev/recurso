@@ -78,7 +78,9 @@ type CheckoutHandler struct {
 	// Per-tenant (BYO) resolution; nil => env values above (backward compat).
 	gwResolver checkoutGatewayResolver
 	connLookup checkoutConnLookup
-	autopay    *CheckoutAutopay // nil-safe
+	autopay    *CheckoutAutopay       // nil-safe
+	tenants    checkoutTenantReader   // nil-safe; names the seller
+	branding   checkoutBrandingReader // nil-safe; seller name and logo
 }
 
 // SetAutopay wires keeping the card a subscription invoice is paid with.
@@ -172,6 +174,38 @@ func checkoutAmountDue(invoice *domain.Invoice) int64 {
 }
 
 // ShowCheckout returns invoice data as JSON for the frontend checkout page.
+// checkoutTenantReader and checkoutBrandingReader name the seller on the hosted
+// checkout. Satisfied by *db.TenantRepository and *db.InvoiceBrandingRepository.
+type checkoutTenantReader interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*domain.Tenant, error)
+}
+
+type checkoutBrandingReader interface {
+	GetByTenantID(ctx context.Context, tenantID uuid.UUID) (*domain.TenantInvoiceBranding, error)
+}
+
+// SetSeller wires the lookups that tell the buyer who they are paying. Nil-safe.
+func (h *CheckoutHandler) SetSeller(tenants checkoutTenantReader, branding checkoutBrandingReader) {
+	h.tenants = tenants
+	h.branding = branding
+}
+
+// sellerFor returns the name and logo shown on the hosted checkout: the
+// invoice branding when set, else the workspace name.
+func (h *CheckoutHandler) sellerFor(ctx context.Context, tenantID uuid.UUID) (name, logo string) {
+	if h.branding != nil {
+		if b, err := h.branding.GetByTenantID(ctx, tenantID); err == nil && b != nil {
+			name, logo = b.CompanyName, b.LogoDataURL
+		}
+	}
+	if name == "" && h.tenants != nil {
+		if t, err := h.tenants.GetByID(ctx, tenantID); err == nil && t != nil {
+			name = t.Name
+		}
+	}
+	return name, logo
+}
+
 func (h *CheckoutHandler) ShowCheckout(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -189,9 +223,12 @@ func (h *CheckoutHandler) ShowCheckout(c *gin.Context) {
 		return
 	}
 
+	sellerName, sellerLogo := h.sellerFor(c.Request.Context(), invoice.TenantID)
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
 			"id":             invoice.ID,
+			"seller_name":    sellerName,
+			"seller_logo":    sellerLogo,
 			"invoice_number": invoice.InvoiceNumber,
 			"status":         string(invoice.Status),
 			"currency":       invoice.Currency,

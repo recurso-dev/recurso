@@ -494,7 +494,7 @@ func (s *WalletService) ProcessAutoRecharges(ctx context.Context) (int, error) {
 }
 
 func (s *WalletService) rechargeWallet(ctx context.Context, w *domain.Wallet) bool {
-	if s.charger == nil || s.lookup == nil || w.AutoRechargeAmount == nil {
+	if (s.charger == nil && s.chargerRouter == nil) || s.lookup == nil || w.AutoRechargeAmount == nil {
 		return false
 	}
 	stripeCustomerID, paymentMethodID, connID, err := s.lookup.GetSavedPaymentMethod(ctx, w.CustomerID)

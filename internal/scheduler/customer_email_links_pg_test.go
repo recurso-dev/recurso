@@ -86,7 +86,7 @@ func runDunningFor(t *testing.T, savedCard bool) (invoiceID uuid.UUID, msg port.
 	invoiceID = uuid.New()
 	seed(t, conn, `INSERT INTO invoices (id, tenant_id, customer_id, currency, subtotal, total, amount_paid, credit_applied,
 			status, invoice_number, retry_count, created_at, due_date)
-		 VALUES ($1,$2,$3,'USD',10000,10000,0,0,'open',$4,0, NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day')`,
+		 VALUES ($1,$2,$3,'USD',10000,10000,0,0,'open',$4,0, NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days')`,
 		invoiceID, tenantID, customerID, "INV-LNK-"+invoiceID.String()[:8])
 
 	sender := &capturingEmailSender{}
@@ -171,4 +171,54 @@ func TestPreChargeReminder_NoCard_DoesNotPromiseACharge_Postgres(t *testing.T) {
 	if !strings.Contains(msg.HTMLBody, "invoice to pay") {
 		t.Error("body should say an invoice is coming")
 	}
+}
+
+// A due-on-receipt invoice with no card has only just been emailed; dunning
+// waits a day instead of sending a second email within hours.
+func TestDunning_NoCard_WaitsADayAfterDue_Postgres(t *testing.T) {
+	conn := openEmailLinksDB(t)
+	tenantID, customerID, address := seedEmailCustomer(t, conn, false)
+	invoiceID := uuid.New()
+	seed(t, conn, `INSERT INTO invoices (id, tenant_id, customer_id, currency, subtotal, total, amount_paid, credit_applied,
+			status, invoice_number, retry_count, created_at, due_date)
+		 VALUES ($1,$2,$3,'USD',10000,10000,0,0,'open',$4,0, NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`,
+		invoiceID, tenantID, customerID, "INV-GRC-"+invoiceID.String()[:8])
+
+	sender := &capturingEmailSender{}
+	notif := service.NewNotificationService(sender, "https://api.test")
+	sched := NewDunningScheduler(db.NewInvoiceRepository(conn), notif, memory.NewNoOpLocker(), DefaultDunningConfig(), testAppURL)
+	sched.processDunning()
+
+	for _, m := range sender.sent {
+		if m.To == address {
+			t.Fatalf("dunning emailed %q two hours after the invoice was due", m.Subject)
+		}
+	}
+	var retryCount int
+	var waitsHours float64
+	if err := conn.QueryRow(`SELECT retry_count, EXTRACT(EPOCH FROM (next_retry_at - NOW())) / 3600 FROM invoices WHERE id = $1`, invoiceID).
+		Scan(&retryCount, &waitsHours); err != nil {
+		t.Fatalf("read invoice: %v", err)
+	}
+	if retryCount != 0 || waitsHours < 21 || waitsHours > 23 {
+		t.Errorf("retry_count = %d, next dunning in %.1fh, want 0 and ~22h", retryCount, waitsHours)
+	}
+}
+
+// A saved card means a charge already failed, so dunning starts straight away.
+func TestDunning_SavedCard_StartsAtOnce_Postgres(t *testing.T) {
+	conn := openEmailLinksDB(t)
+	tenantID, customerID, address := seedEmailCustomer(t, conn, true)
+	invoiceID := uuid.New()
+	seed(t, conn, `INSERT INTO invoices (id, tenant_id, customer_id, currency, subtotal, total, amount_paid, credit_applied,
+			status, invoice_number, retry_count, created_at, due_date)
+		 VALUES ($1,$2,$3,'USD',10000,10000,0,0,'open',$4,0, NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`,
+		invoiceID, tenantID, customerID, "INV-GRC-"+invoiceID.String()[:8])
+
+	sender := &capturingEmailSender{}
+	notif := service.NewNotificationService(sender, "https://api.test")
+	sched := NewDunningScheduler(db.NewInvoiceRepository(conn), notif, memory.NewNoOpLocker(), DefaultDunningConfig(), testAppURL)
+	sched.processDunning()
+
+	sender.to(t, address)
 }
