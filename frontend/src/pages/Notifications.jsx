@@ -11,6 +11,7 @@ import {
 import { endpoints } from "@/lib/api";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { ErrorState } from "@/components/patterns/ErrorState";
 import { Card } from "@/components/ui/card";
 
 export default function Notifications() {
@@ -18,6 +19,7 @@ export default function Notifications() {
     data: notifications = [],
     isLoading: loading,
     error: queryError,
+    refetch,
   } = useQuery({
     queryKey: ["notifications"],
     queryFn: async () => {
@@ -50,7 +52,7 @@ export default function Notifications() {
             Icon = UserRound;
             break;
           default:
-            title = evt.type.replace(".", " ").replace(/\b\w/g, (l) => l.toUpperCase());
+            title = evt.type.replaceAll(".", " ").replace(/\b\w/g, (l) => l.toUpperCase());
             Icon = Bell;
         }
 
@@ -79,13 +81,10 @@ export default function Notifications() {
           Loading notifications...
         </div>
       ) : error ? (
-        <Card>
-          <EmptyState
-            icon={AlertCircle}
-            title={error}
-            description="Please refresh to try again."
-          />
-        </Card>
+        <ErrorState
+          title={error}
+          onRetry={() => refetch()}
+        />
       ) : notifications.length === 0 ? (
         <Card>
           <EmptyState

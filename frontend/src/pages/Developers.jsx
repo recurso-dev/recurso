@@ -978,7 +978,10 @@ export default function Developers() {
                 Loading deliveries…
               </p>
             ) : endpointDeliveriesError ? (
-              <p className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-4 text-sm text-destructive">
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-4 text-sm text-destructive"
+              >
                 {endpointDeliveriesError}
               </p>
             ) : endpointDeliveries.length === 0 ? (

@@ -115,9 +115,20 @@ function Referrals() {
     });
   };
 
-  const totalRewards = referrals
+  const rewardedByCurrency = referrals
     .filter((r) => r.status === "rewarded")
-    .reduce((acc, curr) => acc + (curr.reward_amount || 0), 0);
+    .reduce((acc, curr) => {
+      const cur = curr.currency || "USD";
+      acc[cur] = (acc[cur] || 0) + (curr.reward_amount || 0);
+      return acc;
+    }, {});
+  const rewardCurrencies = Object.keys(rewardedByCurrency);
+  const totalRewardsDisplay =
+    rewardCurrencies.length === 0
+      ? formatCurrency(0, "USD")
+      : rewardCurrencies.length === 1
+        ? formatCurrency(rewardedByCurrency[rewardCurrencies[0]], rewardCurrencies[0])
+        : rewardCurrencies.map((c) => formatCurrency(rewardedByCurrency[c], c)).join(" · ");
   const pendingCount = referrals.filter((r) => r.status === "pending").length;
 
   const columns = [
@@ -195,7 +206,7 @@ function Referrals() {
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Total Referrals" value={referrals.length.toLocaleString()} icon={Users} />
-        <StatCard label="Total Rewards Paid" value={formatCurrency(totalRewards)} icon={DollarSign} />
+        <StatCard label="Total Rewards Paid" value={totalRewardsDisplay} icon={DollarSign} />
         <StatCard label="Pending" value={pendingCount.toLocaleString()} icon={Clock} />
       </div>
 
@@ -284,6 +295,28 @@ function Referrals() {
             </FormField>
 
             <FormField
+              label="Currency"
+              htmlFor="referral_currency"
+              required
+            >
+              <Select
+                value={form.currency}
+                onValueChange={(value) => setForm({ ...form, currency: value })}
+              >
+                <SelectTrigger id="referral_currency">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["USD", "INR", "EUR", "GBP"].map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+
+            <FormField
               label={`Reward amount (${form.currency})`}
               htmlFor="reward_amount"
               required
@@ -293,7 +326,7 @@ function Referrals() {
                 id="reward_amount"
                 type="number"
                 min="0"
-                step="0.01"
+                step="any"
                 required
                 value={form.reward_amount}
                 onChange={(e) => setForm({ ...form, reward_amount: e.target.value })}

@@ -86,7 +86,10 @@ function PaymentForm({ invoice, onPaid, onProcessing, onVoid }) {
       <AddressElement options={{ mode: "billing" }} />
       <PaymentElement />
       {error && (
-        <div className="rounded-lg bg-destructive/5 px-3 py-3 text-sm text-destructive ring-1 ring-inset ring-destructive/20">
+        <div
+          role="alert"
+          className="rounded-lg bg-destructive/5 px-3 py-3 text-sm text-destructive ring-1 ring-inset ring-destructive/20"
+        >
           {error}
         </div>
       )}
@@ -195,7 +198,7 @@ export default function Checkout() {
       order_id: order.order_id,
       amount: order.amount,
       currency: order.currency,
-      name: "Recurso",
+      name: invoice?.seller_name || "Recurso",
       description: `Invoice ${invoice?.invoice_number || ""}`,
       theme: { color: "#10b981" },
       handler: async (resp) => {

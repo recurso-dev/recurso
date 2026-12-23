@@ -82,7 +82,10 @@ function SetupForm({ apiBase, authHeaders, onSaved }) {
       <AddressElement options={{ mode: "billing" }} />
       <PaymentElement />
       {error && (
-        <div className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        >
           {error}
         </div>
       )}
@@ -167,7 +170,10 @@ function BankSetupForm({ stripePromise, clientSecret, apiBase, authHeaders, onSa
         bank credentials. By connecting, you authorize ACH debits for your invoices.
       </p>
       {error && (
-        <div className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        >
           {error}
         </div>
       )}
