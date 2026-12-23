@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
@@ -139,7 +140,7 @@ const Integrations = () => {
     queryFn: async () => (await api.getAccountingConnections()).data.data || [],
   });
   const error = connQueryError
-    ? connQueryError?.response?.data?.error?.message || "Failed to load connections"
+    ? errorMessage(connQueryError, "Failed to load connections")
     : null;
 
   const LOG_PAGE_SIZE = 25;
@@ -171,7 +172,7 @@ const Integrations = () => {
   const logs = logData?.logs ?? [];
   const logTotal = logData?.total ?? 0;
   const logsError = logsQueryError
-    ? logsQueryError?.response?.data?.error?.message || "Failed to load sync activity"
+    ? errorMessage(logsQueryError, "Failed to load sync activity")
     : null;
 
   useEffect(() => {
@@ -223,7 +224,7 @@ const Integrations = () => {
       // Hand off to the provider's consent screen; we return via the backend callback.
       window.location.assign(authUrl);
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to start connection");
+      toast.error(errorMessage(err, "Failed to start connection"));
       setConnecting(null);
     }
   };
@@ -239,7 +240,7 @@ const Integrations = () => {
       setTokenProvider(null);
       queryClient.invalidateQueries({ queryKey: ["accounting-connections"] });
     },
-    onError: (err) => toast.error(err?.response?.data?.error?.message || "Failed to connect"),
+    onError: (err) => toast.error(errorMessage(err, "Failed to connect")),
     onSettled: () => setConnecting(null),
   });
   const submitTokenConnect = () => {
@@ -256,7 +257,7 @@ const Integrations = () => {
       queryClient.invalidateQueries({ queryKey: ["accounting-connections"] });
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to disconnect"),
+      toast.error(errorMessage(err, "Failed to disconnect")),
   });
   const disconnecting = disconnectMutation.isPending;
   const handleDisconnect = () => {
@@ -280,7 +281,7 @@ const Integrations = () => {
       setLogOffset(0);
       queryClient.invalidateQueries({ queryKey: ["accounting-sync-logs"] });
     },
-    onError: (err) => toast.error(err?.response?.data?.error?.message || "Sync failed"),
+    onError: (err) => toast.error(errorMessage(err, "Sync failed")),
   });
   const syncing = syncMutation.isPending;
   const handleSync = (provider) => syncMutation.mutate(provider);

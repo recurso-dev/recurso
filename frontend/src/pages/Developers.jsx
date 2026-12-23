@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -231,7 +232,7 @@ export default function Developers() {
     queryFn: async () => (await endpoints.getAPIKeys()).data.data || [],
   });
   const keysError = keysIsError
-    ? keysErr?.response?.data?.error?.message || keysErr?.message || "Failed to load API keys"
+    ? errorMessage(keysErr, "Failed to load API keys")
     : null;
   const {
     data: webhooks = [],
@@ -243,9 +244,7 @@ export default function Developers() {
     queryFn: async () => (await endpoints.getWebhooks()).data.data || [],
   });
   const webhooksError = webhooksIsError
-    ? webhooksErr?.response?.data?.error?.message ||
-      webhooksErr?.message ||
-      "Failed to load webhook endpoints"
+    ? errorMessage(webhooksErr, "Failed to load webhook endpoints")
     : null;
   const {
     data: events = [],
@@ -258,7 +257,7 @@ export default function Developers() {
     queryFn: async () => (await endpoints.getEvents({ limit: 50 })).data.data || [],
   });
   const eventsError = eventsIsError
-    ? eventsErr?.response?.data?.error?.message || eventsErr?.message || "Failed to load events"
+    ? errorMessage(eventsErr, "Failed to load events")
     : null;
   const { data: eventTypes = [] } = useQuery({
     queryKey: ["event-types"],
@@ -282,9 +281,7 @@ export default function Developers() {
     ? {
         loading: deliveriesLoading,
         error: deliveriesIsError
-          ? deliveriesErr?.response?.data?.error?.message ||
-            deliveriesErr?.message ||
-            "Failed to load deliveries"
+          ? errorMessage(deliveriesErr, "Failed to load deliveries")
           : null,
         data: expandedDeliveries,
       }
@@ -310,9 +307,7 @@ export default function Developers() {
     enabled: !!deliveriesSheet,
   });
   const endpointDeliveriesError = endpointDeliveriesIsError
-    ? endpointDeliveriesErr?.response?.data?.error?.message ||
-      endpointDeliveriesErr?.message ||
-      "Failed to load deliveries"
+    ? errorMessage(endpointDeliveriesErr, "Failed to load deliveries")
     : null;
 
   const createKeyMutation = useMutation({
@@ -325,7 +320,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
     onError: (error) =>
-      toast.error(error?.response?.data?.error?.message || "Failed to create API key"),
+      toast.error(errorMessage(error, "Failed to create API key")),
   });
   const handleCreateKey = () => createKeyMutation.mutate();
 
@@ -419,7 +414,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["webhooks"] });
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to update endpoint"),
+      toast.error(errorMessage(err, "Failed to update endpoint")),
   });
   const toggleWebhookStatus = (hook) => {
     const next = hook.status === "active" ? "inactive" : "active";
