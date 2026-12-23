@@ -126,8 +126,10 @@ export default function Dashboard() {
           mrrRes?.data?.reporting_currency ?? mrrRes?.data?.data?.reporting_currency ?? "USD",
         recovered: rec?.reporting_total ?? null,
         recoveredCurrency: rec?.reporting_currency || "USD",
-        openDisputes: (dispRes?.data?.data || []).length,
-        churnAlerts: (churnRes?.data?.data || []).length,
+        openDisputes: dispRes ? (dispRes?.data?.data || []).length : null,
+        disputesFailed: dispRes === null,
+        churnAlerts: churnRes ? (churnRes?.data?.data || []).length : null,
+        churnFailed: churnRes === null,
         // Receivables aging, already normalized server-side into the reporting
         // currency (so buckets are summable, unlike raw per-invoice amounts).
         aging: agingRes?.data?.data ?? agingRes?.data ?? null,
@@ -141,7 +143,11 @@ export default function Dashboard() {
   // ledger), so it runs on its own cadence — cached 5 minutes — rather than
   // blocking the overview or re-running on every navigation. Best-effort: on
   // failure it simply doesn't contribute a tile.
-  const { data: reconDiscrepancies = 0, isLoading: reconLoading } = useQuery({
+  const {
+    data: reconDiscrepancies = 0,
+    isLoading: reconLoading,
+    isError: reconFailed,
+  } = useQuery({
     queryKey: ["dashboard-reconciliation"],
     queryFn: async () => {
       const res = await endpoints.runReconciliation();
@@ -223,6 +229,9 @@ export default function Dashboard() {
     !collectionsLoading &&
     !reconLoading &&
     !collectionsFailed &&
+    !reconFailed &&
+    !(data?.disputesFailed ?? false) &&
+    !(data?.churnFailed ?? false) &&
     failingCount === 0 &&
     reconDiscrepancies === 0 &&
     openDisputes === 0 &&
@@ -658,7 +667,7 @@ export default function Dashboard() {
             {loading ? (
               <Skeleton className="h-80 w-full" />
             ) : revenueSeries.length > 0 && revenueCur ? (
-              <div role="img" aria-label={`Revenue over time in ${revenueCur}, daily totals for the last 30 days`}>
+              <div role="img" aria-label={`Revenue over time in ${revenueCur}, daily totals for the last 90 days`}>
               <AreaChart
                 {...chartDefaults}
                 className="h-80"

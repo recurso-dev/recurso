@@ -364,7 +364,12 @@ const Integrations = () => {
 
       <h2 className="mb-3 text-sm font-semibold text-foreground">Accounting</h2>
       {error && (
-        <p className="mb-4 rounded-md bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>
+        <p
+          role="alert"
+          className="mb-4 rounded-md bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        >
+          {error}
+        </p>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">

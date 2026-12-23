@@ -80,10 +80,24 @@ export default function CreateSubscription() {
       const sub = res.data.data;
 
       if (sub && sub.razorpay_subscription_id) {
+        if (!window.Razorpay) {
+          const ok = await new Promise((resolve) => {
+            const s = document.createElement("script");
+            s.src = "https://checkout.razorpay.com/v1/checkout.js";
+            s.onload = () => resolve(true);
+            s.onerror = () => resolve(false);
+            document.body.appendChild(s);
+          });
+          if (!ok || !window.Razorpay) {
+            toast.error("Could not load Razorpay checkout. Please try again.");
+            setSubmitting(false);
+            return;
+          }
+        }
         const options = {
           key: import.meta.env.VITE_RAZORPAY_KEY_ID,
           subscription_id: sub.razorpay_subscription_id,
-          name: "Billify Recurso",
+          name: "Recurso",
           description: `Subscription for ${selectedPlan?.name || "Plan"}`,
           handler: function () {
             queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
@@ -112,7 +126,6 @@ export default function CreateSubscription() {
         navigate("/subscriptions");
       }
     } catch (error) {
-      console.error("Failed to create subscription:", error);
       toast.error(
         error?.response?.data?.error?.message || "Failed to create subscription"
       );

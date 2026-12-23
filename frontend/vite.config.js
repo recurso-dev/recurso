@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
@@ -27,7 +27,7 @@ export default defineConfig({
         // charting stack. Use rolldown's native advancedChunks, ordered so
         // React is claimed BEFORE charts, keeping `charts` to just the
         // analytics libraries that only the lazy analytics routes pull.
-        advancedChunks: {
+        codeSplitting: {
           groups: [
             { name: 'react-vendor', test: /node_modules\/(react|react-dom|scheduler|use-sync-external-store|react-router|@tanstack)\// },
             // clsx/tailwind-merge/cva back the `cn()` helper every component
