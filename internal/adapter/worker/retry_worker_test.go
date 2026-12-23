@@ -663,3 +663,29 @@ func TestRetryWorker_MaxRetries_CancelsTheSubscription(t *testing.T) {
 		})
 	}
 }
+
+// A self-hosted install with only BYO Stripe keys has no platform saved-charger;
+// a retry must still charge the card on the tenant's own account.
+func TestRetryWorker_NoPlatformKey_ChargesBYOCard(t *testing.T) {
+	now := time.Now()
+	inv := &domain.Invoice{
+		ID: uuid.New(), TenantID: uuid.New(), InvoiceNumber: "INV-B", Total: 10000, Currency: "USD",
+		Status: domain.InvoiceStatusPastDue, RetryCount: 1, DunningActionID: "24h",
+		DunningContextKey: "USD:insufficient_funds", DunningManagedBy: "worker", NextRetryAt: &now,
+	}
+	repo := &mockInvoiceRepo{invoices: []*domain.Invoice{inv}}
+	gw := &mockGateway{result: &port.PaymentResult{Success: true, PaymentID: "interactive"}}
+	retrySvc := service.NewSmartRetryService(&mockDunningRepo{weights: make(map[string]domain.DunningWeight)})
+	w := NewRetryWorker(repo, retrySvc, gw, &mockNotifier{})
+
+	byo := &fakeSavedCharger{name: "byo"}
+	connID := uuid.New()
+	w.SetSavedMethodCharging(nil, &fakeCustomerLookup{connID: &connID})
+	w.SetChargerRouter(&fakeCardRouter{charger: byo})
+
+	w.processRetries(context.Background())
+
+	if byo.charges != 1 || gw.calls != 0 {
+		t.Fatalf("BYO charges = %d, interactive calls = %d, want 1 and 0", byo.charges, gw.calls)
+	}
+}

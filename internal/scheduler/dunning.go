@@ -204,6 +204,9 @@ const (
 	// long enough to email and reschedule it; a crash mid-way returns it to the
 	// pool when the lease lapses.
 	dunningClaimLease = 15 * time.Minute
+	// unattemptedGrace is how long after its due date an invoice nothing tried
+	// to charge waits before its first dunning email.
+	unattemptedGrace = 24 * time.Hour
 )
 
 // processInvoice handles a single overdue invoice
@@ -218,6 +221,17 @@ func (s *DunningScheduler) processInvoice(ctx context.Context, invoice domain.Ov
 				"invoice_number", invoice.InvoiceNumber, "invoice_id", invoice.ID)
 			return
 		}
+	}
+
+	// With no saved card or mandate nothing has tried to collect, and the
+	// customer has only just had the invoice email: give them a day to pay
+	// before dunning starts, rather than a second email within hours.
+	chargeAttempted := invoice.HasSavedCard || invoice.IsMandate
+	if !chargeAttempted && time.Since(invoice.DueDate) < unattemptedGrace {
+		if err := s.invoiceRepo.UpdateRetryInfo(ctx, invoice.ID, invoice.DueDate.Add(unattemptedGrace), invoice.RetryCount); err != nil {
+			slog.Error("failed to defer dunning for unattempted invoice", "invoice_number", invoice.InvoiceNumber, "error", err)
+		}
+		return
 	}
 
 	daysOverdue := int(time.Since(invoice.DueDate).Hours() / 24)
@@ -273,7 +287,7 @@ func (s *DunningScheduler) processInvoice(ctx context.Context, invoice domain.Ov
 		// /portal/payment-methods paths never existed.
 		PayNowURL:        fmt.Sprintf("%s/checkout/%s", s.portalBaseURL, invoice.ID),
 		UpdatePaymentURL: s.portalBaseURL + "/portal/login",
-		ChargeAttempted:  invoice.HasSavedCard || invoice.IsMandate,
+		ChargeAttempted:  chargeAttempted,
 	}
 
 	if err := s.notificationSvc.SendDunningEmail(ctx, level, data); err != nil {

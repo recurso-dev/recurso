@@ -369,15 +369,15 @@ const PortalDashboard = () => {
             icon={Wallet}
           />
 
-          {/* Referral card */}
-          <Card className="flex flex-col justify-between bg-primary/5 p-5 ring-1 ring-inset ring-primary/10">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wide text-primary">
-                Refer &amp; earn
-              </p>
-              <Gift className="h-4 w-4 text-primary" />
-            </div>
-            {profile?.referral_code ? (
+          {/* Referral card: only once the seller has issued this customer a code. */}
+          {profile?.referral_code && (
+            <Card className="flex flex-col justify-between bg-primary/5 p-5 ring-1 ring-inset ring-primary/10">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium uppercase tracking-wide text-primary">
+                  Refer &amp; earn
+                </p>
+                <Gift className="h-4 w-4 text-primary" />
+              </div>
               <div className="mt-3">
                 <div className="flex items-center gap-2 rounded-md border border-primary/20 bg-background px-2.5 py-1.5">
                   <code className="flex-1 truncate font-mono text-sm font-semibold text-foreground">
@@ -401,12 +401,8 @@ const PortalDashboard = () => {
                   Share this code to earn credits.
                 </p>
               </div>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">
-                Generating code...
-              </p>
-            )}
-          </Card>
+            </Card>
+          )}
         </div>
 
         {/* Invoices Table */}

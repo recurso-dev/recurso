@@ -12017,6 +12017,12 @@ components:
         id:
           type: string
           format: uuid
+        seller_name:
+          type: string
+          description: Who the buyer is paying — the invoice branding name, else the workspace name.
+        seller_logo:
+          type: string
+          description: The seller's invoice logo as a data URL; empty when none is set.
         invoice_number:
           type: string
         status:
