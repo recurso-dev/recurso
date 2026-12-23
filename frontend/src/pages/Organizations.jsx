@@ -63,12 +63,14 @@ const Organizations = () => {
       ]);
       return {
         tenants: t.status === "fulfilled" ? t.value.data.data || [] : [],
+        tenantsFailed: t.status === "rejected",
         mrr: m.status === "fulfilled" ? m.value.data.data : null,
       };
     },
     enabled: !!selected,
   });
   const tenants = detail?.tenants ?? [];
+  const tenantsFailed = detail?.tenantsFailed ?? false;
   const mrr = detail?.mrr ?? null;
 
   const invalidateOrgs = () => queryClient.invalidateQueries({ queryKey: ["organizations"] });
@@ -117,16 +119,20 @@ const Organizations = () => {
     addTenantMutation.mutate();
   };
 
+  const [tenantToRemove, setTenantToRemove] = useState(null);
   const removeTenantMutation = useMutation({
     mutationFn: (tenantId) => api.removeOrgTenant(selected.id, tenantId),
     onSuccess: () => {
       toast.success("Tenant removed.");
+      setTenantToRemove(null);
       invalidateDetail();
     },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to remove tenant"),
   });
-  const removeTenant = (tenantId) => removeTenantMutation.mutate(tenantId);
+  const confirmRemoveTenant = () => {
+    if (tenantToRemove) removeTenantMutation.mutate(tenantToRemove.id);
+  };
 
   const deleteMutation = useMutation({
     mutationFn: () => api.deleteOrganization(selected.id),
@@ -301,6 +307,16 @@ const Organizations = () => {
               <h3 className="mb-3 text-sm font-semibold text-foreground">Tenants</h3>
               {detailLoading ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
+              ) : tenantsFailed ? (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-md border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                >
+                  <span>Could not load tenants for this organization.</span>
+                  <Button size="sm" variant="outline" onClick={invalidateDetail}>
+                    Retry
+                  </Button>
+                </div>
               ) : tenants.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
                   No tenants attached yet.
@@ -322,7 +338,7 @@ const Organizations = () => {
                         size="sm"
                         variant="ghost"
                         className="text-destructive hover:text-destructive"
-                        onClick={() => removeTenant(t.id)}
+                        onClick={() => setTenantToRemove(t)}
                         aria-label={`Remove tenant ${t.name || t.id}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -376,6 +392,17 @@ const Organizations = () => {
           </div>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDialog
+        open={Boolean(tenantToRemove)}
+        onOpenChange={(o) => !o && setTenantToRemove(null)}
+        title={`Remove ${tenantToRemove?.name || (tenantToRemove ? shortId(tenantToRemove.id) : "tenant")}?`}
+        description="This detaches the tenant from the organization. The tenant and its data are not deleted."
+        confirmLabel="Remove tenant"
+        destructive
+        busy={removeTenantMutation.isPending}
+        onConfirm={confirmRemoveTenant}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

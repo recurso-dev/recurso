@@ -37,7 +37,11 @@ export default function Settings() {
 
   // The tenant's legal entities — the primary entity's country_code is the
   // business country that drives the tax regime + invoice format (see #185).
-  const { data: entities = [] } = useQuery({
+  const {
+    data: entities = [],
+    isError: entitiesError,
+    refetch: refetchEntities,
+  } = useQuery({
     queryKey: ["entities"],
     queryFn: async () => (await endpoints.getEntities()).data.data || [],
   });
@@ -50,8 +54,7 @@ export default function Settings() {
       toast.success("Settings saved successfully.");
       queryClient.invalidateQueries({ queryKey: ["account"] });
     },
-    onError: (error) => {
-      console.error("Failed to update account:", error);
+    onError: () => {
       toast.error("Failed to save settings.");
     },
   });
@@ -121,6 +124,17 @@ export default function Settings() {
                   disabled={loading}
                 />
               </FormField>
+              {entitiesError && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                >
+                  <span>Could not load your business country setting.</span>
+                  <Button variant="outline" size="sm" onClick={() => refetchEntities()}>
+                    Retry
+                  </Button>
+                </div>
+              )}
               {primary && (
                 <FormField
                   label="Business country"

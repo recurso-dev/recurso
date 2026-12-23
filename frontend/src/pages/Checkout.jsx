@@ -154,7 +154,10 @@ export default function Checkout() {
         else if (data.data?.status === "failed") setStatus("failed");
         else setStatus("processing");
       })
-      .catch(() => {});
+      .catch(() => {
+        setStatus("processing");
+        setError("We could not confirm your payment status yet. Please wait a moment or refresh.");
+      });
   }, [id]);
 
   // Clear the redirect params and payment session for a fresh attempt.
