@@ -41,6 +41,8 @@ const (
 //
 // The request body (when present) must have been created by
 // http.NewRequest* from an in-memory reader so GetBody can replay it.
+var rateLimitHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
 func doWithRateLimitRetry(ctx context.Context, req *http.Request) (*http.Response, error) {
 	for attempt := 0; ; attempt++ {
 		attemptReq := req
@@ -56,7 +58,7 @@ func doWithRateLimitRetry(ctx context.Context, req *http.Request) (*http.Respons
 			}
 		}
 
-		resp, err := http.DefaultClient.Do(attemptReq)
+		resp, err := rateLimitHTTPClient.Do(attemptReq)
 		if err != nil {
 			return nil, err
 		}

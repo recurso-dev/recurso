@@ -200,7 +200,9 @@ func main() {
 	}
 
 	var emailSender port.EmailSender = email.NewConsoleSender()
-	if host := os.Getenv("SMTP_HOST"); host != "" {
+	if demo.Enabled() {
+		log.Println("DEMO_MODE: email sender forced to console")
+	} else if host := os.Getenv("SMTP_HOST"); host != "" {
 		smtpPort, _ := strconv.Atoi(getEnvDefault("SMTP_PORT", "587"))
 		emailSender = email.NewSMTPSender(email.SMTPConfig{
 			Host:     host,
@@ -360,7 +362,7 @@ func main() {
 	// live fetch fails), else static rates. OXR caches rates in-memory for 1h.
 	var fxProvider port.ExchangeRateProvider
 	var fxFallback port.ExchangeRateProvider
-	if oxrKey := os.Getenv("OPENEXCHANGERATES_APP_ID"); oxrKey != "" {
+	if oxrKey := os.Getenv("OPENEXCHANGERATES_APP_ID"); oxrKey != "" && !residency.SelfHosted() && !demo.Enabled() {
 		fxProvider = fx.NewOpenExchangeRatesProvider(oxrKey)
 		fxFallback = fx.NewStaticRatesProvider()
 		log.Println("Using OpenExchangeRates FX provider (static rates fallback)")
@@ -453,7 +455,7 @@ func main() {
 	// (never fails an invoice). Enabled by VIES_ENABLED=true, or implicitly
 	// when VIES_API_URL is set (handy for pointing tests at a stub server).
 	viesURL := os.Getenv("VIES_API_URL")
-	if getEnvBool("VIES_ENABLED", false) || viesURL != "" {
+	if (getEnvBool("VIES_ENABLED", false) || viesURL != "") && !residency.SelfHosted() && !demo.Enabled() {
 		taxResolver = taxResolver.WithVATValidator(vatprovider.NewVIESValidator(viesURL))
 		log.Println("EU VAT validation: VIES enabled")
 	} else {
@@ -544,7 +546,7 @@ func main() {
 	}
 	// New-signup → marketing tool (Brevo) contact sync. Opt-in via BREVO_API_KEY;
 	// BREVO_LIST_ID (optional) drops the contact into an onboarding list.
-	if brevoKey := os.Getenv("BREVO_API_KEY"); brevoKey != "" {
+	if brevoKey := os.Getenv("BREVO_API_KEY"); brevoKey != "" && !residency.SelfHosted() && !demo.Enabled() {
 		listID := 0
 		if v := os.Getenv("BREVO_LIST_ID"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil {
@@ -673,7 +675,7 @@ func main() {
 	// Dunning Campaigns
 	dunningCampaignRepo := db.NewDunningCampaignRepository(database)
 	var smsSender port.SMSSender
-	if twilioSID := os.Getenv("TWILIO_ACCOUNT_SID"); twilioSID != "" {
+	if twilioSID := os.Getenv("TWILIO_ACCOUNT_SID"); twilioSID != "" && !residency.SelfHosted() && !demo.Enabled() {
 		smsSender = sms.NewTwilioSMSSender(twilioSID, os.Getenv("TWILIO_AUTH_TOKEN"), os.Getenv("TWILIO_FROM_NUMBER"))
 		log.Println("Using Twilio SMS Sender")
 	} else {
@@ -732,7 +734,7 @@ func main() {
 	// GenAI (P48)
 	openAIKey := os.Getenv("OPENAI_API_KEY")
 	var llmProvider port.LLMProvider
-	if openAIKey != "" {
+	if openAIKey != "" && !residency.SelfHosted() && !demo.Enabled() {
 		llmProvider = ai.NewOpenAIProvider(openAIKey)
 	} else {
 		log.Println("Warning: OPENAI_API_KEY not set. GenAI analytics will be unavailable.")
@@ -1657,7 +1659,7 @@ func main() {
 		}
 		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
 		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, Idempotency-Key, X-Idempotency-Key, X-Portal-Session, accept, origin, Cache-Control, X-Requested-With")
-		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, PATCH, DELETE")
 
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)

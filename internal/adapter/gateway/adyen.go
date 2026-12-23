@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/recurso-dev/recurso/internal/core/port"
 )
 
@@ -172,7 +174,7 @@ func (g *AdyenGateway) Refund(ctx context.Context, paymentID string, amount int6
 	err := g.do(ctx, "/payments/"+paymentID+"/refunds", map[string]any{
 		"amount":          adyenAmount{Value: amount, Currency: strings.ToUpper(currency)},
 		"merchantAccount": g.merchantAccount,
-	}, "refund-"+paymentID, &out)
+	}, "refund-"+paymentID+"-"+uuid.NewString(), &out)
 	if err != nil {
 		return nil, err
 	}

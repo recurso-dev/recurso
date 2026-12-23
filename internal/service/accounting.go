@@ -471,7 +471,7 @@ func (s *AccountingService) syncForTenant(ctx context.Context, tenantID uuid.UUI
 		conn.SyncStatus = "syncing"
 		_ = s.connRepo.Update(ctx, conn)
 
-		var synced, skipped int
+		var synced, skipped, custErrs, invErrs int
 
 		// Sync customers (paginated)
 		customerOffset := 0
@@ -494,7 +494,10 @@ func (s *AccountingService) syncForTenant(ctx context.Context, tenantID uuid.UUI
 					skipped++
 					continue
 				}
-				_, _ = s.syncCustomerToConnection(ctx, conn, adapter, customer)
+				if _, err := s.syncCustomerToConnection(ctx, conn, adapter, customer); err != nil {
+					custErrs++
+					continue
+				}
 				synced++
 			}
 
@@ -519,12 +522,17 @@ func (s *AccountingService) syncForTenant(ctx context.Context, tenantID uuid.UUI
 					skipped++
 					continue
 				}
-				_ = s.syncInvoiceToConnection(ctx, conn, adapter, invoice)
+				if err := s.syncInvoiceToConnection(ctx, conn, adapter, invoice); err != nil {
+					invErrs++
+					continue
+				}
 				synced++
 			}
 		}
 		if legErr == nil && ctx.Err() != nil {
 			legErr = fmt.Errorf("sync aborted: %w", ctx.Err())
+		} else if legErr == nil && (custErrs > 0 || invErrs > 0) {
+			legErr = fmt.Errorf("%d customer(s) and %d invoice(s) failed to sync", custErrs, invErrs)
 		}
 
 		s.finishSyncLeg(conn, tenantID, force, synced, skipped, legErr)

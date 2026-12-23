@@ -172,12 +172,16 @@ func (n *NICAdapter) GenerateIRNFull(ctx context.Context, req *port.EInvoiceRequ
 	if err != nil {
 		return nil, fmt.Errorf("failed to get IRP config: %w", err)
 	}
-	if config == nil {
-		// Try sandbox
+	if config == nil && n.baseURL == nicSandboxURL {
+		// Only fall back to sandbox credentials when this adapter targets the
+		// sandbox endpoint; never send sandbox credentials to production IRP.
 		config, err = n.irpConfigRepo.GetByTenantEntity(ctx, tenantID, entityID, "sandbox")
-		if err != nil || config == nil {
-			return nil, fmt.Errorf("no IRP config found for tenant %s", tenantID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get sandbox IRP config: %w", err)
 		}
+	}
+	if config == nil {
+		return nil, fmt.Errorf("no IRP config found for tenant %s", tenantID)
 	}
 
 	if !config.IsEnabled {

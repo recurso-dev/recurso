@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/recurso-dev/recurso/internal/core/port"
 )
@@ -23,7 +24,7 @@ func NewTwilioSMSSender(accountSID, authToken, fromNumber string) port.SMSSender
 		accountSID: accountSID,
 		authToken:  authToken,
 		fromNumber: fromNumber,
-		httpClient: &http.Client{},
+		httpClient: &http.Client{Timeout: 15 * time.Second},
 	}
 }
 

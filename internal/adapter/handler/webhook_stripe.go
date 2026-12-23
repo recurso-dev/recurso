@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -140,6 +141,16 @@ func (h *WebhookHandler) handlePaymentIntentSucceeded(ctx context.Context, event
 			"invoice_id", inv.ID, "conn_tenant", webhookConnTenant(ctx), "invoice_tenant", inv.TenantID)
 		return nil
 	}
+	if pi.Currency != "" && inv.Currency != "" && !strings.EqualFold(string(pi.Currency), inv.Currency) {
+		h.logger.Error("stripe payment currency mismatch — refusing to settle invoice",
+			"invoice_id", inv.ID, "pi_id", pi.ID, "pi_currency", pi.Currency, "invoice_currency", inv.Currency)
+		return nil
+	}
+	if expected := checkoutAmountDue(inv); expected > 0 && pi.AmountReceived > 0 && pi.AmountReceived < expected {
+		h.logger.Error("stripe payment amount below invoice amount due — refusing to settle invoice",
+			"invoice_id", inv.ID, "pi_id", pi.ID, "amount_received", pi.AmountReceived, "amount_due", expected)
+		return nil
+	}
 
 	ctxWithTenant := context.WithValue(ctx, domain.TenantIDKey, inv.TenantID)
 	transitioned, err := h.subService.MarkInvoicePaid(ctxWithTenant, invoiceID)
@@ -264,6 +275,20 @@ func (h *WebhookHandler) handlePaymentIntentPaymentFailed(ctx context.Context, e
 	if existing == nil {
 		return nil // not an attempt we're tracking
 	}
+	if h.invoiceRepo != nil {
+		inv, err := h.invoiceRepo.GetByIDPublic(ctx, existing.InvoiceID)
+		if err != nil {
+			return fmt.Errorf("failed to load invoice %s: %w", existing.InvoiceID, err)
+		}
+		if inv != nil && !invoiceBelongsToWebhookConn(ctx, inv) {
+			h.logger.Warn("BYO stripe webhook referenced another tenant's payment attempt — ignoring",
+				"invoice_id", inv.ID, "conn_tenant", webhookConnTenant(ctx), "invoice_tenant", inv.TenantID)
+			return nil
+		}
+	} else if webhookConnTenant(ctx) != uuid.Nil {
+		// Fail closed on a BYO webhook if we cannot verify ownership.
+		return nil
+	}
 	code := ""
 	if pi.LastPaymentError != nil {
 		code = string(pi.LastPaymentError.Code)
@@ -330,6 +355,11 @@ func (h *WebhookHandler) handleInvoicePaymentFailed(ctx context.Context, event s
 	if !invoiceBelongsToWebhookConn(ctx, inv) {
 		h.logger.Warn("BYO stripe webhook referenced another tenant's invoice — ignoring",
 			"invoice_id", inv.ID, "conn_tenant", webhookConnTenant(ctx), "invoice_tenant", inv.TenantID)
+		return nil
+	}
+	if inv.Status == domain.InvoiceStatusPaid || inv.Status == domain.InvoiceStatusVoid {
+		h.logger.Info("stripe invoice.payment_failed ignored — invoice already settled or void",
+			"invoice_id", inv.ID, "status", inv.Status)
 		return nil
 	}
 
