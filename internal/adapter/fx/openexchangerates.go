@@ -54,7 +54,8 @@ func (p *OpenExchangeRatesProvider) fetchRates(ctx context.Context) error {
 		return fmt.Errorf("failed to create OXR request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("OXR API request failed: %w", err)
 	}

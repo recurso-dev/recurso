@@ -60,7 +60,7 @@ func (g *RazorpayGateway) VerifyPayment(ctx context.Context, orderID, paymentID,
 	mac.Write([]byte(payload))
 	expectedSignature := hex.EncodeToString(mac.Sum(nil))
 
-	if expectedSignature != signature {
+	if !hmac.Equal([]byte(expectedSignature), []byte(signature)) {
 		return fmt.Errorf("invalid signature")
 	}
 	return nil

@@ -79,6 +79,8 @@ func newTokenError(resp *http.Response) *TokenError {
 // RefreshAccessToken exchanges a refresh token for a new access token.
 // Both QuickBooks and Xero rotate refresh tokens, so the rotated pair is
 // persisted via the repository before returning.
+var oauthHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 func RefreshAccessToken(ctx context.Context, config *OAuthConfig, conn *domain.AccountingConnection, repo port.AccountingConnectionRepository) error {
 	data := url.Values{}
 	data.Set("grant_type", "refresh_token")
@@ -92,7 +94,7 @@ func RefreshAccessToken(ctx context.Context, config *OAuthConfig, conn *domain.A
 	req.SetBasicAuth(config.ClientID, config.ClientSecret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := oauthHTTPClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("token refresh request failed: %w", err)
 	}
@@ -132,7 +134,7 @@ func ExchangeCode(ctx context.Context, config *OAuthConfig, code string) (*OAuth
 	req.SetBasicAuth(config.ClientID, config.ClientSecret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := oauthHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("token exchange request failed: %w", err)
 	}
@@ -166,7 +168,7 @@ func FetchXeroTenantID(ctx context.Context, accessToken string) (string, error) 
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := oauthHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("xero connections request failed: %w", err)
 	}

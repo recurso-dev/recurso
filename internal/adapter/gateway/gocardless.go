@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/recurso-dev/recurso/internal/core/port"
 )
 
@@ -215,7 +217,7 @@ func (g *GoCardlessGateway) Refund(ctx context.Context, paymentID string, amount
 			// GoCardless requires this guard against double refunds.
 			"total_amount_confirmation": amount,
 		},
-	}, "refund-"+paymentID, &out)
+	}, "refund-"+paymentID+"-"+uuid.NewString(), &out)
 	if err != nil {
 		return nil, err
 	}

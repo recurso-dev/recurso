@@ -78,11 +78,13 @@ func (p *OAuthProvider) clientCtx(ctx context.Context) context.Context {
 	return ctx
 }
 
+var defaultOAuthHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 func (p *OAuthProvider) httpClient() *http.Client {
 	if p.HTTPClient != nil {
 		return p.HTTPClient
 	}
-	return http.DefaultClient
+	return defaultOAuthHTTPClient
 }
 
 // AuthCodeURL builds the provider authorize URL for a login attempt, binding the

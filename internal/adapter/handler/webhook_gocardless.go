@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -78,6 +79,7 @@ func (h *WebhookHandler) HandleGoCardless(c *gin.Context) {
 	}
 
 	processed := 0
+	failed := 0
 	for _, ev := range payload.Events {
 		done, derr := h.gcEventProcessed(c, ev.ID)
 		if derr != nil {
@@ -91,14 +93,20 @@ func (h *WebhookHandler) HandleGoCardless(c *gin.Context) {
 			continue
 		}
 		if err := h.handleGoCardlessEvent(c, ev); err != nil {
-			// Log and continue: one unmatched event must not block the batch,
-			// and GoCardless retries whole deliveries (dedup skips the done ones).
+			// Log and continue so one bad event does not block the rest of the
+			// batch, then return 500 below so GoCardless redelivers it (dedup
+			// skips the events that succeeded).
 			h.logger.Error("failed to handle GoCardless event",
 				"event_id", ev.ID, "resource", ev.ResourceType, "action", ev.Action, "error", err)
+			failed++
 			continue
 		}
 		h.markProcessed(c.Request.Context(), "gocardless", ev.ID, ev.ResourceType+"."+ev.Action)
 		processed++
+	}
+	if failed > 0 {
+		respondErrorStatus(c, http.StatusInternalServerError, fmt.Sprintf("%d event(s) failed; retry", failed))
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "processed": processed})
 }

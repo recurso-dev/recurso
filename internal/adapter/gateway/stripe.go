@@ -197,7 +197,9 @@ func (s *StripeGateway) SetOrderBuyer(ctx context.Context, orderID, name, line1,
 // must confirm that invoice_id matches the invoice being settled, so a
 // succeeded intent for one invoice can never be replayed to pay another.
 func (s *StripeGateway) GetPaymentStatus(ctx context.Context, orderID string) (*port.PaymentStatus, error) {
-	pi, err := s.sc.PaymentIntents.Get(orderID, nil)
+	params := &stripe.PaymentIntentParams{}
+	params.Context = ctx
+	pi, err := s.sc.PaymentIntents.Get(orderID, params)
 	if err != nil {
 		return nil, fmt.Errorf("stripe get payment intent %s failed: %w", orderID, err)
 	}
@@ -460,7 +462,9 @@ func (s *StripeGateway) VerifyPayment(ctx context.Context, orderID, paymentID, s
 	// But if we must support this method:
 	// We can fetch the PaymentIntent from Stripe and check status.
 
-	pi, err := s.sc.PaymentIntents.Get(orderID, nil)
+	params := &stripe.PaymentIntentParams{}
+	params.Context = ctx
+	pi, err := s.sc.PaymentIntents.Get(orderID, params)
 	if err != nil {
 		return fmt.Errorf("failed to fetch stripe payment intent: %w", err)
 	}
@@ -478,7 +482,9 @@ func (s *StripeGateway) CreateSubscription(ctx context.Context, planID string, t
 	// We'll search first.
 
 	searchParams := &stripe.CustomerSearchParams{}
-	searchParams.Query = fmt.Sprintf("email:'%s'", customerEmail)
+	searchParams.Context = ctx
+	escapedEmail := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(customerEmail)
+	searchParams.Query = fmt.Sprintf("email:'%s'", escapedEmail)
 	iter := s.sc.Customers.Search(searchParams)
 
 	var customerID string
@@ -489,6 +495,7 @@ func (s *StripeGateway) CreateSubscription(ctx context.Context, planID string, t
 		cParams := &stripe.CustomerParams{
 			Email: stripe.String(customerEmail),
 		}
+		cParams.Context = ctx
 		c, err := s.sc.Customers.New(cParams)
 		if err != nil {
 			return "", fmt.Errorf("failed to create stripe customer: %w", err)
@@ -509,6 +516,7 @@ func (s *StripeGateway) CreateSubscription(ctx context.Context, planID string, t
 			},
 		},
 	}
+	subParams.Context = ctx
 	// Stripe handles timestamps differently, usually immediate.
 	// We'll ignore startAt for MVP unless critical.
 
@@ -521,7 +529,9 @@ func (s *StripeGateway) CreateSubscription(ctx context.Context, planID string, t
 }
 
 func (s *StripeGateway) CancelSubscription(ctx context.Context, subscriptionID string) error {
-	_, err := s.sc.Subscriptions.Cancel(subscriptionID, nil)
+	params := &stripe.SubscriptionCancelParams{}
+	params.Context = ctx
+	_, err := s.sc.Subscriptions.Cancel(subscriptionID, params)
 	if err != nil {
 		return fmt.Errorf("stripe cancel subscription failed: %w", err)
 	}
