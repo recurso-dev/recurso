@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, X, MapPinned } from "lucide-react";
@@ -88,7 +89,7 @@ export default function TaxNexusSettings() {
   const statusError = statusQueryError
     ? statusQueryError?.response?.status === 503
       ? "Economic-nexus tracking isn't available on this deployment."
-      : statusQueryError?.response?.data?.error?.message || "Failed to load nexus status"
+      : errorMessage(statusQueryError, "Failed to load nexus status")
     : null;
 
   // Registrations — also hydrates an editable list.
@@ -134,7 +135,7 @@ export default function TaxNexusSettings() {
       invalidateAll();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to save registrations"),
+      toast.error(errorMessage(err, "Failed to save registrations")),
   });
   const regSaving = regsMutation.isPending;
   const saveRegs = () => regsMutation.mutate();
@@ -149,7 +150,7 @@ export default function TaxNexusSettings() {
       invalidateAll();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to save nexus states"),
+      toast.error(errorMessage(err, "Failed to save nexus states")),
   });
   const saving = nexusMutation.isPending;
   const performSave = (kept) => nexusMutation.mutate(kept);

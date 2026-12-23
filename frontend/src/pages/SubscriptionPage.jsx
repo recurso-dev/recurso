@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -206,7 +207,7 @@ export default function SubscriptionPage() {
       .previewPlanChange(id, newPlanId)
       .then((res) => setPreview(res.data.data))
       .catch((err) =>
-        toast.error(err?.response?.data?.error?.message || "Failed to preview plan change")
+        toast.error(errorMessage(err, "Failed to preview plan change"))
       )
       .finally(() => setPreviewLoading(false));
   }, [newPlanId, id]);
@@ -386,7 +387,7 @@ export default function SubscriptionPage() {
       );
       refreshSubscription();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to cancel subscription");
+      toast.error(errorMessage(err, "Failed to cancel subscription"));
     } finally {
       setCancelBusy(false);
     }
@@ -403,7 +404,7 @@ export default function SubscriptionPage() {
       setPreview(null);
       refreshSubscription();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to change plan");
+      toast.error(errorMessage(err, "Failed to change plan"));
     } finally {
       setApplying(false);
     }
@@ -423,7 +424,7 @@ export default function SubscriptionPage() {
       refreshAddons();
       refreshSubscription();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to add add-on");
+      toast.error(errorMessage(err, "Failed to add add-on"));
     } finally {
       setAddonBusy(false);
     }
@@ -437,7 +438,7 @@ export default function SubscriptionPage() {
       refreshAddons();
       refreshSubscription();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to remove add-on");
+      toast.error(errorMessage(err, "Failed to remove add-on"));
     } finally {
       setAddonBusy(false);
     }
@@ -456,7 +457,7 @@ export default function SubscriptionPage() {
       refreshUsageAmount();
       refreshSubscription();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to bill usage");
+      toast.error(errorMessage(err, "Failed to bill usage"));
     } finally {
       setBillingUsage(false);
     }
@@ -797,8 +798,7 @@ export default function SubscriptionPage() {
                         refreshSubscription();
                       } catch (err) {
                         toast.error(
-                          err?.response?.data?.error?.message ||
-                            "Failed to generate advance invoice"
+                          errorMessage(err, "Failed to generate advance invoice")
                         );
                       } finally {
                         setBillingBusy(false);
@@ -843,7 +843,7 @@ export default function SubscriptionPage() {
                         refreshSubscription();
                       } catch (err) {
                         toast.error(
-                          err?.response?.data?.error?.message || "Failed to set commitment"
+                          errorMessage(err, "Failed to set commitment")
                         );
                       } finally {
                         setBillingBusy(false);
@@ -899,7 +899,7 @@ export default function SubscriptionPage() {
                         refreshCharges();
                         refreshSubscription();
                       } catch (err) {
-                        toast.error(err?.response?.data?.error?.message || "Failed to add charge");
+                        toast.error(errorMessage(err, "Failed to add charge"));
                       } finally {
                         setBillingBusy(false);
                       }

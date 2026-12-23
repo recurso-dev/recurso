@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Building2, Trash2, Pencil } from "lucide-react";
@@ -49,7 +50,7 @@ const Organizations = () => {
     queryFn: async () => (await api.getOrganizations()).data.data || [],
   });
   const error = queryError
-    ? queryError?.response?.data?.error?.message || "Failed to load organizations"
+    ? errorMessage(queryError, "Failed to load organizations")
     : null;
 
   // Tenants + consolidated MRR for the open organization, fetched together
@@ -88,7 +89,7 @@ const Organizations = () => {
       invalidateOrgs();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to create organization"),
+      toast.error(errorMessage(err, "Failed to create organization")),
   });
   const creating = createMutation.isPending;
   const submitCreate = () => createMutation.mutate();
@@ -101,7 +102,7 @@ const Organizations = () => {
       invalidateDetail();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to add tenant"),
+      toast.error(errorMessage(err, "Failed to add tenant")),
   });
   const addingTenant = addTenantMutation.isPending;
   // There is no founder-level "list all tenants" endpoint to back a picker
@@ -128,7 +129,7 @@ const Organizations = () => {
       invalidateDetail();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to remove tenant"),
+      toast.error(errorMessage(err, "Failed to remove tenant")),
   });
   const confirmRemoveTenant = () => {
     if (tenantToRemove) removeTenantMutation.mutate(tenantToRemove.id);
@@ -143,7 +144,7 @@ const Organizations = () => {
       invalidateOrgs();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to delete organization"),
+      toast.error(errorMessage(err, "Failed to delete organization")),
   });
   const deleting = deleteMutation.isPending;
   const confirmDelete = () => deleteMutation.mutate();
@@ -186,7 +187,7 @@ const Organizations = () => {
       setRenaming(false);
       invalidateOrgs();
     },
-    onError: (err) => toast.error(err?.response?.data?.error?.message || "Failed to rename"),
+    onError: (err) => toast.error(errorMessage(err, "Failed to rename")),
   });
   const savingRename = renameMutation.isPending;
   const submitRename = () => {

@@ -103,7 +103,7 @@ describe("Developers page — failed reads surface a retryable error, not an emp
   it("shows an error (not 'No API keys') when the key list fails", async () => {
     endpoints.getAPIKeys.mockRejectedValue(new Error("key service down"));
     render(<Developers />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/key service down/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Failed to load API keys/)).toBeInTheDocument());
     expect(screen.queryByText(/no api keys/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe("Developers page — failed reads surface a retryable error, not an emp
     endpoints.getWebhooks.mockRejectedValue(new Error("hook service down"));
     render(<Developers />, { wrapper });
     await user.click(screen.getByRole("tab", { name: /webhooks/i }));
-    await waitFor(() => expect(screen.getByText(/hook service down/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Failed to load webhook endpoints/)).toBeInTheDocument());
     expect(screen.queryByText(/no webhook endpoints configured/i)).not.toBeInTheDocument();
   });
 
@@ -124,7 +124,7 @@ describe("Developers page — failed reads surface a retryable error, not an emp
     endpoints.getEvents.mockRejectedValue(new Error("event service down"));
     render(<Developers />, { wrapper });
     await user.click(screen.getByRole("tab", { name: /event logs/i }));
-    await waitFor(() => expect(screen.getByText(/event service down/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Failed to load events/)).toBeInTheDocument());
     expect(screen.queryByText(/no events yet/i)).not.toBeInTheDocument();
   });
 });

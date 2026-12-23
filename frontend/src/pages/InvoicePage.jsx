@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -190,7 +191,7 @@ export default function InvoicePage() {
     } catch (err) {
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "Retry failed",
+        text: errorMessage(err, "Retry failed"),
       });
     } finally {
       setRetrying(false);
@@ -211,7 +212,7 @@ export default function InvoicePage() {
     } catch (err) {
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "Cancellation failed",
+        text: errorMessage(err, "Cancellation failed"),
       });
     } finally {
       setCancelling(false);
@@ -231,7 +232,7 @@ export default function InvoicePage() {
     } catch (err) {
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "EU e-invoice retry failed",
+        text: errorMessage(err, "EU e-invoice retry failed"),
       });
     } finally {
       setEuRetrying(false);
@@ -259,7 +260,7 @@ export default function InvoicePage() {
     } catch (err) {
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "PDF download failed",
+        text: errorMessage(err, "PDF download failed"),
       });
     }
   };
@@ -274,7 +275,7 @@ export default function InvoicePage() {
     } catch (err) {
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "Failed to send invoice email",
+        text: errorMessage(err, "Failed to send invoice email"),
       });
     } finally {
       setSending(false);
@@ -292,7 +293,7 @@ export default function InvoicePage() {
       setPreviewHtml(null);
       setActionMessage({
         type: "error",
-        text: err?.response?.data?.error?.message || "Preview failed",
+        text: errorMessage(err, "Preview failed"),
       });
     } finally {
       setPreviewLoading(false);
