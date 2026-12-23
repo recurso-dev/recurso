@@ -170,6 +170,7 @@ func registerPublicRoutes(r *gin.Engine, h *publicHandlers) {
 	r.POST("/webhooks/stripe/:connID", h.webhookHandler.HandleStripe)
 	r.POST("/webhooks/gocardless", h.webhookHandler.HandleGoCardless)
 	r.POST("/webhooks/gocardless/:connID", h.webhookHandler.HandleGoCardless)
+	r.POST("/webhooks/adyen", h.webhookHandler.HandleAdyen)
 
 	// OAuth callbacks arrive as bare browser redirects from the provider (no
 	// session cookie, no API key) — authentication is the HMAC-signed state

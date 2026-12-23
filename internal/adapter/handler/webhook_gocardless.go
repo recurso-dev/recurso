@@ -234,13 +234,5 @@ func (h *WebhookHandler) handleGoCardlessPaymentEvent(c *gin.Context, ev gcEvent
 // GoCardless redelivers the batch, and the per-event dedup skips whatever had
 // already completed before the store outage.
 func (h *WebhookHandler) gcEventProcessed(c *gin.Context, eventID string) (bool, error) {
-	if h.inboundDedup == nil || eventID == "" {
-		return false, nil
-	}
-	done, err := h.inboundDedup.WasProcessed(c.Request.Context(), "gocardless", eventID)
-	if err != nil {
-		h.logger.Error("webhook dedup check failed; deferring batch to gateway retry", "gateway", "gocardless", "event_id", eventID, "error", err)
-		return false, err
-	}
-	return done, nil
+	return h.eventProcessed(c, "gocardless", eventID)
 }

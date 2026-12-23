@@ -4238,6 +4238,45 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /webhooks/adyen:
+    post:
+      operationId: handleAdyenWebhook
+      tags: [Inbound Webhooks]
+      summary: Adyen webhook receiver (platform account)
+      description: |
+        Receives Adyen standard JSON notification batches (`AUTHORISATION`,
+        `CAPTURE`, `REFUND`). Verifies every item's `additionalData.hmacSignature`
+        with `ADYEN_HMAC_KEY` (hex-encoded HMAC-SHA256) before mutating any state,
+        and fails closed when `ADYEN_HMAC_KEY` is unset. Called by Adyen, not by
+        API consumers.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Raw Adyen notificationItems payload.
+      responses:
+        '200':
+          description: Notification batch accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notificationResponse:
+                    type: string
+                    example: '[accepted]'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: Webhook verification key not configured or dedup store unavailable.
+
   /webhooks/gocardless:
     post:
       operationId: handleGoCardlessWebhook
