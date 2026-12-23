@@ -16,7 +16,13 @@ type ChurnWorker struct {
 	churnService *service.ChurnService
 	customerRepo port.CustomerRepository
 	tenantRepo   *db.TenantRepository
+	locker       port.Locker
 	interval     time.Duration
+}
+
+// SetLocker enables distributed locking across instances for scheduled churn analysis runs.
+func (w *ChurnWorker) SetLocker(locker port.Locker) {
+	w.locker = locker
 }
 
 func NewChurnWorker(
@@ -44,7 +50,7 @@ func (w *ChurnWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			w.RunAnalysis(ctx)
+			runWithWorkerLock(ctx, w.locker, "worker:churn-analysis", 30*time.Minute, w.RunAnalysis)
 		}
 	}
 }

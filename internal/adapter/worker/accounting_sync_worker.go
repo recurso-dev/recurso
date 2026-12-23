@@ -19,7 +19,13 @@ type tenantAccountingSyncer interface {
 type AccountingSyncWorker struct {
 	connRepo port.AccountingConnectionRepository
 	syncer   tenantAccountingSyncer
+	locker   port.Locker
 	interval time.Duration
+}
+
+// SetLocker enables distributed locking across instances for scheduled sync runs.
+func (w *AccountingSyncWorker) SetLocker(locker port.Locker) {
+	w.locker = locker
 }
 
 func NewAccountingSyncWorker(
@@ -45,7 +51,7 @@ func (w *AccountingSyncWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			w.RunSync(ctx)
+			runWithWorkerLock(ctx, w.locker, "worker:accounting-sync", 30*time.Minute, w.RunSync)
 		}
 	}
 }
