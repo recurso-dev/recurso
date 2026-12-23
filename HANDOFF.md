@@ -3,24 +3,23 @@
 Single entry point for picking up work on Recurso — from any machine or account.
 Everything here lives in the repo, so it travels with a `git clone`.
 
-## Current state (2026-08-03)
+## Current state (2026-12-23)
 
-- **Released:** `v0.9.0 — The paper-trail release` (Latest). See the
-  [GitHub release](https://github.com/recurso-dev/recurso/releases/tag/v0.9.0)
-  and `CHANGELOG.md`. (v0.8.0 "correctness" and v0.7.0 "bank-debit" preceded
-  it — v0.8.0 and v0.9.0 both shipped 2026-08-03.)
-- **Production:** healthy on the released code (verified post-deploy: /health
-  green, migrations 000156–000160 applied). Deploys are automatic on merge to
-  `main` (Cloud Run = API `api.recurso.dev`, Cloudflare Workers = dashboard
-  `app.recurso.dev`), *not* on the tag — the tag is the versioned milestone.
-- **No open correctness bugs.** Two full audit waves (#413–#432): the revrec
-  downgrade family, a coupon-proration money-out arbitrage, FX exponent
-  corruption, PIA aggregation mis-billing, portal per-currency totals — all
-  fixed with failing-first oracles; the safety net now also covers couponed
-  subscriptions and 128 randomized seeds.
-- **Statutory credit-note documents** (#428): credit notes store their tax
-  breakdown (migration 000160) and the downloadable document renders a
-  GST-grade CDN; the detail sheet mirrors it (#431).
+- **Prepared release:** `v0.15.0 — The billing lifecycle release` (CHANGELOG
+  and `k8s/deployment.yaml` image pin merged in `#820`; awaiting the `v0.15.0`
+  tag). Previous tagged release:
+  [v0.14.0](https://github.com/recurso-dev/recurso/releases/tag/v0.14.0).
+- **CI & dependencies:** Go `1.26.12`, `golang.org/x/net v0.64.0`, and runtime
+  npm advisories patched (`#819`); Go/npm/Docker/Actions Dependabot PRs merged
+  (`#806`, `#821`, `#758`, `#815`, `#775`, `#761`). SDK & docs drift check is
+  green across all sibling repos (`go: 216/220`, `node: 220/220`,
+  `python: 220/220`, `docs: in sync`).
+- **Known ops alert:** `#818` ("Production is down" — `api.recurso.dev/health`
+  failing since 2026-12-18) and `Traffic snapshot` 401 across 5 repos
+  (`TRAFFIC_TOKEN` org secret needs rotation).
+- **Deploys:** automatic on merge to `main` (Cloud Run = API
+  `api.recurso.dev`, Cloudflare Workers = dashboard `app.recurso.dev`), *not*
+  on the tag — the tag is the versioned milestone.
 
 ## Where to look first
 

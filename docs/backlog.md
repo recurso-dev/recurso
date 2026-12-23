@@ -1,9 +1,24 @@
 # Engineering backlog
 
-Ranked by ROI (impact ÷ effort). Updated 2026-08-12 (post-v0.11.0 re-sync;
-previous full update 2026-07-28).
+Ranked by ROI (impact ÷ effort). Updated 2026-12-23 (post-`v0.15.0` prep and
+full codebase audit; previous updates 2026-09-06 and 2026-08-12).
 Items marked **founder** are blocked on credentials/infrastructure only the
 founder can provide; everything else is engineering-ready.
+
+## 2026-12-23 state: `v0.15.0` prepared + audit remediation wave
+
+- Merged `#819` (Go 1.26.12, `x/net v0.64.0`, runtime `npm audit fix`),
+  `#820` (`Release 0.15.0` changelog + `k8s/deployment.yaml` image pin), and
+  Dependabot updates `#806`, `#821`, `#758`, `#815`, `#775`, `#761`.
+- Opened audit remediation PRs: `#822` (webhooks, gateways, residency/demo
+  guards, CORS `PATCH`, HTTP client timeouts, accounting sync error tracking)
+  and `#823` (frontend trust, branding, multi-currency, a11y, Vite 8 config).
+- Remaining audit follow-ups (non-blocking): distributed locking for
+  `AccountingSyncWorker` / `CRMSyncWorker` / `ExportWorker` / `ChurnWorker`,
+  `NICAdapter.CancelIRN` + `GetIRNByDocDetails`, Adyen webhook handler,
+  NetSuite OAuth + multi-item mapping, US ACH micro-deposits + exemption certs,
+  Recurso Cloud live self-billing, Dependabot on sibling repos, and splitting
+  oversized Go/React files.
 
 ## 2026-09-03 state: repo-hygiene wave shipped; SDKs + docs re-synced
 
