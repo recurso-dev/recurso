@@ -7,48 +7,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23 — The billing lifecycle release
+
+0.15.0 hardens the end-to-end money lifecycle: scheduled renewals, dunning
+write-offs, hosted checkout, BYO Stripe cards, customer email links, and final
+usage invoices on cancellation, backed by Postgres and real Stripe test-mode
+end-to-end suites. It also refreshes CI coverage floors, OpenAPI/pagination
+docs, production uptime monitoring, and dependency security patches.
+
 ### Added
 
 - Failed scheduled renewals now email the operator, at most once an hour per
-  instance. Set `OPERATOR_ALERT_EMAIL`, or it falls back to `SIGNUP_NOTIFY_EMAIL`.
+  instance. Set `OPERATOR_ALERT_EMAIL`, or it falls back to `SIGNUP_NOTIFY_EMAIL` (#799).
+- Production uptime check workflow covering `api.recurso.dev/health`,
+  `app.recurso.dev`, and `recurso.dev` (#814).
+- End-to-end Postgres tests for scheduled renewals (#787) and metered usage on
+  scheduled renewals (#788), plus a real Stripe test-mode renewal suite (#793).
+- Generated `porttest.Unimplemented<Iface>` doubles for all port interfaces (#751).
+- Frontend Vitest coverage thresholds in CI and Go coverage floor raised to 43% (#756).
+- `docs/` now includes the dashboard source-of-truth docs (#784) and a refreshed
+  2026 competitive landscape (#813).
 
 ### Changed
 
 - Paying a subscription invoice through hosted checkout now saves the payment
   method for renewals when the customer has none on file, and the checkout page
   says so. It used to leave nothing to charge, so every renewal waited for the
-  customer to pay by hand.
+  customer to pay by hand (#797).
 - Dunning now cancels a subscription when it writes off the subscription's
   invoice, and emails the customer. The subscription used to stay active and keep
   renewing. Dunning emails no longer promise a suspension date or data deletion,
-  neither of which ever happened.
+  neither of which ever happened (#796).
+- Customers without a saved card now get a day of grace before dunning starts (#809).
+- Hosted checkout now names the seller and tidies first-run rough edges (#808).
+- Public, auth, and portal route tables moved out of `cmd/api/main.go` (#753).
+- OpenAPI now documents dispute outcomes, write-off ledger legs, public auth
+  routes, the collections pause flag, and every list endpoint's pagination
+  default and cap (#754, #757).
+- Upgraded `vitest` and `@vitest/coverage-v8` to 5.0.0 together (#811) and bumped
+  `github.com/redis/go-redis/v9` from 9.19.0 to 9.22.0 (#747).
+- The production image is pinned to `v0.15.0` in `k8s/deployment.yaml`.
 
 ### Fixed
 
 - Hosted checkout now charges the amount still due. It charged the invoice total,
   so a customer with account credit or a wallet balance applied paid that portion
-  twice.
+  twice (#798).
+- Saving and charging BYO cards now work without a platform Stripe key (#807).
+- Gateway connections are preserved when rotating API keys (#803).
+- Void invoices now refuse payment (#801), and zero-total invoices settle cleanly
+  without interim billing past period end (#800).
+- Invoices that need paying are emailed, and Stripe keys are validated on connect (#802).
+- Fixed customer email links and the failed-payment path (#804).
+- Scheduled renewals no longer lose their tenant context, and `RunMigrations` no
+  longer leaks a database connection (#783).
 - Renewal and dunning charges now record the gateway payment id themselves. Only
   the payment webhook recorded it, so a refund issued before that webhook landed
-  couldn't reach the gateway and came back as `manual_required`.
+  couldn't reach the gateway and came back as `manual_required` (#795).
 - Dunning now posts the ledger write-off when it gives up on an invoice. The
   retry worker never posted it, and the scheduler's posting always failed on a
   tenant-less context, so reconciliation reported a missing write-off and the
-  close pack refused to close.
+  close pack refused to close (#794).
 - An immediately canceled subscription's final usage invoice is now charged to
   the saved payment method. It used to stay open until dunning found it
   overdue. A declined charge leaves it open for dunning, and the subscription
-  stays canceled.
+  stays canceled (#792).
 - The close pack's deferred tie-out no longer breaks on an unpaid discounted
   subscription invoice. Awaiting-payment deferral now counts the discounted
-  pre-tax amount the ledger deferred, not the gross subtotal.
+  pre-tax amount the ledger deferred, not the gross subtotal (#791).
 - A scheduled renewal retried after a failed period advance now reuses the
   period's invoice instead of billing the flat fee a second time. Migration
-  000176 adds a unique `renewal_cycle_key` to invoices.
+  000176 adds a unique `renewal_cycle_key` to invoices (#790).
 - A `cancel_at_period_end` subscription's final usage invoice is now charged to
   the saved payment method when the cancellation commits. It used to stay open
   until dunning found it overdue. A declined charge leaves it open for dunning,
-  and the subscription stays canceled.
+  and the subscription stays canceled (#789).
+- Dunning history clamps `limit` instead of resetting values above 200 to 50 (#757).
+- Over-total dispute credits return `400` instead of `500`, and `/health` pings
+  with the request context (#755).
+- Executions claim test tolerates other tenants' due rows (#752).
+
+### Security
+
+- Patched reachable vulnerabilities: Go 1.26.10 → 1.26.11 → 1.26.12,
+  `golang.org/x/net` v0.60.0 → v0.62.0 → v0.64.0 (plus `x/crypto`, `x/sync`,
+  `x/sys`, `x/text`), `saml`, `react-router`, and runtime npm advisories
+  (`dompurify`, `axios`, `postcss-selector-parser`) (#785, #810, #819).
 
 ## [0.14.0] - 2026-09-04 — The hardening release
 
