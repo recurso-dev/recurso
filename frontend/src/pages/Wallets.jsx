@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -76,7 +77,7 @@ const Wallets = () => {
     placeholderData: (prev) => prev,
   });
   const error = queryError
-    ? queryError?.response?.data?.error?.message || queryError?.message || "Failed to load wallets"
+    ? errorMessage(queryError, "Failed to load wallets")
     : null;
   const invalidateWallets = () => queryClient.invalidateQueries({ queryKey: ["wallets"] });
   // At the hard cap there may be wallets this view can't reach (no offset).
@@ -105,7 +106,7 @@ const Wallets = () => {
       invalidateWallets();
     },
     onError: (err) =>
-      setActionError(err?.response?.data?.error?.message || "Failed to create wallet"),
+      setActionError(errorMessage(err, "Failed to create wallet")),
   });
   const creating = createMutation.isPending;
   const submitCreate = () => {
@@ -124,7 +125,7 @@ const Wallets = () => {
       setTopUpForm({ amount: "", source: "manual" });
       invalidateWallets();
     },
-    onError: (err) => setActionError(err?.response?.data?.error?.message || "Top-up failed"),
+    onError: (err) => setActionError(errorMessage(err, "Top-up failed")),
   });
   const submitTopUp = () => {
     setActionError(null);
@@ -157,7 +158,7 @@ const Wallets = () => {
       invalidateWallets();
     },
     onError: (err) =>
-      setActionError(err?.response?.data?.error?.message || "Failed to update auto-recharge"),
+      setActionError(errorMessage(err, "Failed to update auto-recharge")),
   });
   const submitAutoRecharge = (disable = false) => {
     setActionError(null);
@@ -176,7 +177,7 @@ const Wallets = () => {
       invalidateWallets();
     },
     onError: (err) =>
-      setActionError(err?.response?.data?.error?.message || "Failed to close wallet"),
+      setActionError(errorMessage(err, "Failed to close wallet")),
   });
   const closing = closeMutation.isPending;
   const submitClose = () => {

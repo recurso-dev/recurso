@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Gauge, Trash2, BellRing, Pencil } from "lucide-react";
@@ -89,9 +90,7 @@ const Metering = () => {
   // A failed delete surfaces in the same page-level banner as a failed load.
   const error =
     (queryError
-      ? queryError?.response?.data?.error?.message ||
-        queryError?.message ||
-        "Failed to load metering"
+      ? errorMessage(queryError, "Failed to load metering")
       : null) || pageError;
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["metering"] });
@@ -118,8 +117,10 @@ const Metering = () => {
     },
     onError: (err) =>
       setActionError(
-        err?.response?.data?.error?.message ||
-          (editingMetric ? "Failed to update metric" : "Failed to create metric")
+        errorMessage(
+          err,
+          editingMetric ? "Failed to update metric" : "Failed to create metric"
+        )
       ),
   });
   const submitMetric = () => {
@@ -149,8 +150,10 @@ const Metering = () => {
     onError: (err) => {
       setDeleteTarget(null);
       setPageError(
-        err?.response?.data?.error?.message ||
+        errorMessage(
+          err,
           "Delete failed — the metric may be referenced by a plan charge."
+        )
       );
     },
   });
@@ -170,7 +173,7 @@ const Metering = () => {
       invalidate();
     },
     onError: (err) =>
-      setActionError(err?.response?.data?.error?.message || "Failed to create alert"),
+      setActionError(errorMessage(err, "Failed to create alert")),
   });
   const submitAlert = () => {
     setActionError(null);
@@ -203,7 +206,7 @@ const Metering = () => {
       invalidate();
     },
     onError: (err) =>
-      setActionError(err?.response?.data?.error?.message || "Failed to update alert"),
+      setActionError(errorMessage(err, "Failed to update alert")),
   });
   const submitEditAlert = () => {
     setActionError(null);

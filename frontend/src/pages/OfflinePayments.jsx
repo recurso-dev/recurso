@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Banknote, Landmark } from "lucide-react";
@@ -92,7 +93,7 @@ const OfflinePayments = () => {
     placeholderData: (prev) => prev,
   });
   const paymentsError = paymentsQueryError
-    ? paymentsQueryError?.response?.data?.error?.message || "Failed to load payments"
+    ? errorMessage(paymentsQueryError, "Failed to load payments")
     : null;
 
   const {
@@ -105,7 +106,7 @@ const OfflinePayments = () => {
     queryFn: async () => (await api.getVirtualAccounts()).data.data || [],
   });
   const vasError = vasQueryError
-    ? vasQueryError?.response?.data?.error?.message || "Failed to load virtual accounts"
+    ? errorMessage(vasQueryError, "Failed to load virtual accounts")
     : null;
 
   const recordMutation = useMutation({
@@ -119,7 +120,7 @@ const OfflinePayments = () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to record payment"),
+      toast.error(errorMessage(err, "Failed to record payment")),
   });
   const recording = recordMutation.isPending;
 
@@ -146,7 +147,7 @@ const OfflinePayments = () => {
       queryClient.invalidateQueries({ queryKey: ["virtual-accounts"] });
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to create virtual account"),
+      toast.error(errorMessage(err, "Failed to create virtual account")),
   });
   const creatingVA = vaMutation.isPending;
 
