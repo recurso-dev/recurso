@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/recurso-dev/recurso/internal/core/domain"
 	"github.com/recurso-dev/recurso/internal/core/port"
 	"github.com/stripe/stripe-go/v76"
@@ -62,5 +63,34 @@ func TestHandleSubscriptionDeleted_RealErrorStillFails(t *testing.T) {
 
 	if err := h.handleSubscriptionDeleted(context.Background(), event); err == nil {
 		t.Fatal("a non-not-found lookup error must be surfaced (so Stripe retries), got nil")
+	}
+}
+
+// ENG-172: on a BYO (:connID) webhook route, customer.subscription.deleted must
+// refuse to cancel a subscription belonging to a different tenant (log and ACK).
+func TestHandleSubscriptionDeleted_CrossTenantBYOIsIgnored(t *testing.T) {
+	victimTenant, attackerTenant := uuid.New(), uuid.New()
+	h := &WebhookHandler{
+		logger: slog.Default(),
+		subRepo: &mockSubDeletedRepo{
+			sub: &domain.Subscription{
+				ID:                   uuid.New(),
+				TenantID:             victimTenant,
+				StripeSubscriptionID: "sub_victim",
+			},
+		},
+		// subService is intentionally nil: if tenant binding were missing,
+		// reaching h.subService.Cancel would panic.
+	}
+
+	raw, _ := json.Marshal(stripe.Subscription{ID: "sub_victim"})
+	event := stripe.Event{
+		Type: "customer.subscription.deleted",
+		Data: &stripe.EventData{Raw: raw},
+	}
+	attackerCtx := context.WithValue(context.Background(), webhookConnTenantKey, attackerTenant)
+
+	if err := h.handleSubscriptionDeleted(attackerCtx, event); err != nil {
+		t.Fatalf("cross-tenant BYO subscription.deleted must be acked (nil error), got %v", err)
 	}
 }

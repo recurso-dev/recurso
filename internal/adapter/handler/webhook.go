@@ -63,17 +63,29 @@ func webhookConnTenant(ctx context.Context) uuid.UUID {
 	return uuid.Nil
 }
 
+// tenantBelongsToWebhookConn reports whether it is safe for this webhook to act
+// on an object owned by targetTenantID. On a BYO (:connID) route it requires
+// targetTenantID to match the connection's own tenant, so a signed payload
+// cannot target another tenant's subscription, payment attempt, or invoice
+// (ENG-172). On the legacy env route (no conn tenant) it is always true.
+func tenantBelongsToWebhookConn(ctx context.Context, targetTenantID uuid.UUID) bool {
+	ct := webhookConnTenant(ctx)
+	if ct == uuid.Nil {
+		return true
+	}
+	return targetTenantID == ct
+}
+
 // invoiceBelongsToWebhookConn reports whether it is safe for this webhook to act
 // on inv. On a BYO (:connID) route it requires inv to belong to the connection's
 // own tenant, so a signed payload can't reference another tenant's invoice. On
 // the legacy env route (no conn tenant) it is always true. A nil invoice is
 // handled by the caller's own not-found path.
 func invoiceBelongsToWebhookConn(ctx context.Context, inv *domain.Invoice) bool {
-	ct := webhookConnTenant(ctx)
-	if ct == uuid.Nil || inv == nil {
+	if inv == nil {
 		return true
 	}
-	return inv.TenantID == ct
+	return tenantBelongsToWebhookConn(ctx, inv.TenantID)
 }
 
 // webhookSecretFor resolves the signing secret to verify an inbound webhook.
