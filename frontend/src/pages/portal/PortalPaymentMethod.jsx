@@ -101,13 +101,53 @@ function SetupForm({ apiBase, authHeaders, onSaved }) {
 
 // BankSetupForm runs the ACH flow: Stripe's Financial Connections modal collects
 // + verifies the bank account (collectBankAccountForSetup), we confirm the
-// mandate (confirmUsBankAccountSetup), then finalize server-side. Bank details
-// go browser→Stripe directly — none reaches Recurso. (US Market Readiness, Inc 3a.)
+// mandate (confirmUsBankAccountSetup), handle micro-deposit verification when
+// Stripe falls back to it (verifyMicrodepositsForSetup), then finalize
+// server-side. Bank and micro-deposit details go browser→Stripe directly — none
+// reaches Recurso.
 function BankSetupForm({ stripePromise, clientSecret, apiBase, authHeaders, onSaved }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [microdeposit, setMicrodeposit] = useState(null); // { type: 'descriptor_code' | 'amounts', hostedUrl?: string }
+  const [descriptorCode, setDescriptorCode] = useState("");
+  const [amount1, setAmount1] = useState("");
+  const [amount2, setAmount2] = useState("");
+
+  const safeHostedUrl = (url) => {
+    if (typeof url !== "string") return null;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" ? parsed.href : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleSetupIntent = async (setupIntent) => {
+    if (setupIntent?.status === "succeeded") {
+      setMicrodeposit(null);
+      onSaved(await finalize(apiBase, authHeaders, setupIntent.id));
+    } else if (
+      setupIntent?.status === "requires_action" &&
+      setupIntent?.next_action?.type === "verify_with_microdeposits"
+    ) {
+      const md = setupIntent.next_action.verify_with_microdeposits || {};
+      setMicrodeposit({
+        type: md.microdeposit_type === "descriptor_code" ? "descriptor_code" : "amounts",
+        hostedUrl: safeHostedUrl(md.hosted_verification_url),
+      });
+    } else if (setupIntent?.status === "processing") {
+      setMicrodeposit(null);
+      setNotice(
+        "Your bank verification is still processing. This can take a moment — check back shortly to finish saving your bank account.",
+      );
+    } else {
+      setError("Bank verification didn't complete — please try again.");
+    }
+  };
 
   const connect = async () => {
     if (!name.trim() || !email.trim()) {
@@ -116,11 +156,13 @@ function BankSetupForm({ stripePromise, clientSecret, apiBase, authHeaders, onSa
     }
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       const stripe = await stripePromise;
       if (!stripe) throw new Error("Payment library failed to load.");
 
-      // Opens the Financial Connections bank-login modal (instant verification).
+      // Opens the Financial Connections bank-login modal (instant verification
+      // with automatic micro-deposit fallback for unsupported banks).
       const collected = await stripe.collectBankAccountForSetup({
         clientSecret,
         params: {
@@ -141,19 +183,150 @@ function BankSetupForm({ stripePromise, clientSecret, apiBase, authHeaders, onSa
         setupIntent = confirmed.setupIntent;
       }
 
-      if (setupIntent?.status === "succeeded") {
-        onSaved(await finalize(apiBase, authHeaders, setupIntent.id));
-      } else if (setupIntent?.status === "processing") {
-        // Micro-deposit verification (not the instant path) — not supported yet.
-        setError("This bank needs manual verification, which isn't supported yet. Please use a card.");
+      await handleSetupIntent(setupIntent);
+    } catch (err) {
+      setError(err.message);
+    }
+    setSaving(false);
+  };
+
+  const verifyMicrodeposits = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    let data;
+    if (microdeposit.type === "descriptor_code") {
+      const code = descriptorCode.trim().toUpperCase();
+      if (!code) {
+        setError("Enter the 6-character descriptor code from your bank statement.");
+        return;
+      }
+      data = { descriptor_code: code };
+    } else {
+      const raw1 = amount1.trim();
+      const raw2 = amount2.trim();
+      const a1 = Number(raw1);
+      const a2 = Number(raw2);
+      if (
+        !raw1 ||
+        !raw2 ||
+        !Number.isInteger(a1) ||
+        !Number.isInteger(a2) ||
+        a1 <= 0 ||
+        a2 <= 0
+      ) {
+        setError("Enter both micro-deposit amounts in cents as positive whole numbers.");
+        return;
+      }
+      data = { amounts: [a1, a2] };
+    }
+
+    setSaving(true);
+    try {
+      const stripe = await stripePromise;
+      if (!stripe) throw new Error("Payment library failed to load.");
+      const res = await stripe.verifyMicrodepositsForSetup(clientSecret, data);
+      if (res.error) {
+        throw new Error(res.error.message || "Micro-deposit verification failed.");
+      }
+      if (
+        res.setupIntent?.status === "requires_action" &&
+        res.setupIntent?.next_action?.type === "verify_with_microdeposits"
+      ) {
+        setError("Verification didn't match — double-check the details from your bank statement and try again.");
       } else {
-        setError("Bank verification didn't complete — please try again.");
+        await handleSetupIntent(res.setupIntent);
       }
     } catch (err) {
       setError(err.message);
     }
     setSaving(false);
   };
+
+  if (microdeposit) {
+    return (
+      <form onSubmit={verifyMicrodeposits} noValidate className="mt-4 space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {microdeposit.type === "descriptor_code"
+            ? "Stripe sent a small deposit to your bank account. Enter the 6-character code (starting with SM) from your bank statement."
+            : "Stripe sent two small deposits to your bank account. Enter both amounts in cents from your bank statement."}
+        </p>
+
+        {microdeposit.type === "descriptor_code" ? (
+          <div className="space-y-2">
+            <Label htmlFor="ach-descriptor-code">Descriptor code</Label>
+            <Input
+              id="ach-descriptor-code"
+              value={descriptorCode}
+              onChange={(e) => setDescriptorCode(e.target.value)}
+              placeholder="SM11AA"
+              autoComplete="off"
+            />
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="ach-amount-1">First deposit (cents)</Label>
+              <Input
+                id="ach-amount-1"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={amount1}
+                onChange={(e) => setAmount1(e.target.value)}
+                placeholder="32"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ach-amount-2">Second deposit (cents)</Label>
+              <Input
+                id="ach-amount-2"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={amount2}
+                onChange={(e) => setAmount2(e.target.value)}
+                placeholder="45"
+              />
+            </div>
+          </div>
+        )}
+
+        {microdeposit.hostedUrl && (
+          <p className="text-xs text-muted-foreground">
+            Don't have the statement yet? You can{" "}
+            <a
+              href={microdeposit.hostedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-foreground"
+            >
+              finish verifying on Stripe later
+            </a>
+            .
+          </p>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          >
+            {error}
+          </div>
+        )}
+        <DialogFooter>
+          <Button type="submit" disabled={saving} className="w-full">
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Verify bank account
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+  }
 
   return (
     <div className="mt-4 space-y-4">
@@ -169,6 +342,14 @@ function BankSetupForm({ stripePromise, clientSecret, apiBase, authHeaders, onSa
         You'll be taken to your bank to connect it securely — Recurso never sees your
         bank credentials. By connecting, you authorize ACH debits for your invoices.
       </p>
+      {notice && (
+        <div
+          role="status"
+          className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
+        >
+          {notice}
+        </div>
+      )}
       {error && (
         <div
           role="alert"

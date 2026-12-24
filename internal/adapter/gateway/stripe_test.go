@@ -188,8 +188,8 @@ func TestStripeChargeSavedPaymentMethod_Decline(t *testing.T) {
 }
 
 // TestStripeCreateBankAccountSetupIntent asserts the ACH bank-capture SetupIntent
-// is built for Financial Connections instant verification (Inc 3a): a
-// us_bank_account, off_session, with the payment_method FC permission.
+// is built for automatic verification (Financial Connections instant first,
+// micro-deposit fallback): us_bank_account, off_session, payment_method FC permission.
 func TestStripeCreateBankAccountSetupIntent(t *testing.T) {
 	var usage, pmt, vm, perm, meta string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -218,8 +218,8 @@ func TestStripeCreateBankAccountSetupIntent(t *testing.T) {
 	if pmt != "us_bank_account" {
 		t.Errorf("payment_method_types[0] = %q, want us_bank_account", pmt)
 	}
-	if vm != "instant" {
-		t.Errorf("verification_method = %q, want instant", vm)
+	if vm != "automatic" {
+		t.Errorf("verification_method = %q, want automatic", vm)
 	}
 	if perm != "payment_method" {
 		t.Errorf("financial_connections permission = %q, want payment_method", perm)
