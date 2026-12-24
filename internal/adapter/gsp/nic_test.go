@@ -94,7 +94,7 @@ func TestNICAdapter_CancelIRN_FailsClosed(t *testing.T) {
 func TestNICAdapter_CancelIRNFull_SuccessAndValidation(t *testing.T) {
 	key, keyPEM := testRSAKeyAndPEM(t)
 	sek := []byte("0123456789abcdef0123456789abcdef") // 32 bytes AES-256
-	encSEK, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, sek)
+	encSEK, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, sek) //nolint:staticcheck // SA1019: mirrors NIC IRP protocol requirement (see crypto.go)
 	if err != nil {
 		t.Fatalf("encrypt SEK: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestNICAdapter_CancelIRNFull_SuccessAndValidation(t *testing.T) {
 func TestNICAdapter_CancelIRNFull_APIError(t *testing.T) {
 	key, keyPEM := testRSAKeyAndPEM(t)
 	sek := []byte("0123456789abcdef0123456789abcdef")
-	encSEK, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, sek)
+	encSEK, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, sek) //nolint:staticcheck // SA1019: mirrors NIC IRP protocol requirement (see crypto.go)
 	if err != nil {
 		t.Fatalf("encrypt SEK: %v", err)
 	}
