@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/recurso-dev/recurso/internal/core/domain"
 )
 
@@ -65,9 +66,17 @@ type EInvoiceResponse struct {
 
 // CancelIRNRequest contains data for cancelling an IRN
 type CancelIRNRequest struct {
-	IRN        string `json:"irn"`
-	CancelCode int    `json:"cancel_code"` // 1=Duplicate, 2=Data Entry Mistake, 3=Order Cancelled, 4=Others
-	Reason     string `json:"reason"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	EntityID   *uuid.UUID `json:"entity_id,omitempty"`
+	IRN        string     `json:"irn"`
+	CancelCode int        `json:"cancel_code"` // 1=Duplicate, 2=Data Entry Mistake, 3=Order Cancelled, 4=Others
+	Reason     string     `json:"reason"`
+}
+
+// IRNCanceller is optionally implemented by GSP adapters that cancel an IRN
+// using full tenant/entity credentials and NIC cancellation reason codes.
+type IRNCanceller interface {
+	CancelIRNFull(ctx context.Context, req *CancelIRNRequest) error
 }
 
 type GSPAdapter interface {
