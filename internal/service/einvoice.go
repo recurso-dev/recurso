@@ -206,8 +206,19 @@ func (s *EInvoiceService) CancelEInvoice(ctx context.Context, invoiceID uuid.UUI
 		}
 	}
 
-	// Call GSP adapter
-	if err := s.gspAdapter.CancelIRN(ctx, invoice.IRN, reason); err != nil {
+	// Call GSP adapter (prefer tenant/entity-scoped cancellation when supported).
+	if canceller, ok := s.gspAdapter.(port.IRNCanceller); ok {
+		err = canceller.CancelIRNFull(ctx, &port.CancelIRNRequest{
+			TenantID:   invoice.TenantID,
+			EntityID:   invoice.EntityID,
+			IRN:        invoice.IRN,
+			CancelCode: cancelCode,
+			Reason:     reason,
+		})
+	} else {
+		err = s.gspAdapter.CancelIRN(ctx, invoice.IRN, reason)
+	}
+	if err != nil {
 		return fmt.Errorf("failed to cancel IRN: %w", err)
 	}
 

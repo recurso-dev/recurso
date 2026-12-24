@@ -9,9 +9,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/recurso-dev/recurso/internal/adapter/db"
 	"github.com/recurso-dev/recurso/internal/core/domain"
 	"github.com/recurso-dev/recurso/internal/core/port"
@@ -29,12 +33,17 @@ type tokenEntry struct {
 	ExpiresAt time.Time
 }
 
+// irpConfigLookup abstracts the tenant/entity IRP config lookup for testing.
+type irpConfigLookup interface {
+	GetByTenantEntity(ctx context.Context, tenantID uuid.UUID, entityID *uuid.UUID, env string) (*domain.IRPConfig, error)
+}
+
 // NICAdapter implements the GSPAdapter interface for NIC e-invoice API.
 type NICAdapter struct {
 	baseURL       string
 	httpClient    *http.Client
 	privateKey    *rsa.PrivateKey
-	irpConfigRepo *db.IRPConfigRepository
+	irpConfigRepo irpConfigLookup
 
 	mu     sync.RWMutex
 	tokens map[string]*tokenEntry // keyed by GSTIN
@@ -53,14 +62,46 @@ func NewNICAdapter(env string, privateKeyPEM []byte, irpConfigRepo *db.IRPConfig
 		baseURL = nicProductionURL
 	}
 
+	var repo irpConfigLookup
+	if irpConfigRepo != nil {
+		repo = irpConfigRepo
+	}
+
 	return &NICAdapter{
 		baseURL:       baseURL,
 		httpClient:    &http.Client{Timeout: 30 * time.Second},
 		privateKey:    pk,
-		irpConfigRepo: irpConfigRepo,
+		irpConfigRepo: repo,
 		tokens:        make(map[string]*tokenEntry),
 		logger:        slog.Default().With("adapter", "nic"),
 	}, nil
+}
+
+// resolveConfig loads the active IRP credentials for a tenant/entity, falling
+// back to sandbox credentials only when this adapter targets the sandbox URL.
+func (n *NICAdapter) resolveConfig(ctx context.Context, tenantID uuid.UUID, entityID *uuid.UUID) (*domain.IRPConfig, error) {
+	if n.irpConfigRepo == nil {
+		return nil, fmt.Errorf("IRP config repository not configured")
+	}
+	config, err := n.irpConfigRepo.GetByTenantEntity(ctx, tenantID, entityID, "production")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get IRP config: %w", err)
+	}
+	if config == nil && n.baseURL == nicSandboxURL {
+		// Only fall back to sandbox credentials when this adapter targets the
+		// sandbox endpoint; never send sandbox credentials to production IRP.
+		config, err = n.irpConfigRepo.GetByTenantEntity(ctx, tenantID, entityID, "sandbox")
+		if err != nil {
+			return nil, fmt.Errorf("failed to get sandbox IRP config: %w", err)
+		}
+	}
+	if config == nil {
+		return nil, fmt.Errorf("no IRP config found for tenant %s", tenantID)
+	}
+	if !config.IsEnabled {
+		return nil, fmt.Errorf("IRP is disabled for tenant %s", tenantID)
+	}
+	return config, nil
 }
 
 // authenticate gets or refreshes the auth token for a GSTIN.
@@ -167,25 +208,9 @@ func (n *NICAdapter) GenerateIRNFull(ctx context.Context, req *port.EInvoiceRequ
 	// entity without its own credentials resolves to nil and is not submitted
 	// under another entity's account.
 	tenantID := req.Invoice.TenantID
-	entityID := req.Invoice.EntityID
-	config, err := n.irpConfigRepo.GetByTenantEntity(ctx, tenantID, entityID, "production")
+	config, err := n.resolveConfig(ctx, tenantID, req.Invoice.EntityID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get IRP config: %w", err)
-	}
-	if config == nil && n.baseURL == nicSandboxURL {
-		// Only fall back to sandbox credentials when this adapter targets the
-		// sandbox endpoint; never send sandbox credentials to production IRP.
-		config, err = n.irpConfigRepo.GetByTenantEntity(ctx, tenantID, entityID, "sandbox")
-		if err != nil {
-			return nil, fmt.Errorf("failed to get sandbox IRP config: %w", err)
-		}
-	}
-	if config == nil {
-		return nil, fmt.Errorf("no IRP config found for tenant %s", tenantID)
-	}
-
-	if !config.IsEnabled {
-		return nil, fmt.Errorf("IRP is disabled for tenant %s", tenantID)
+		return nil, err
 	}
 
 	// Authenticate
@@ -308,14 +333,112 @@ func (n *NICAdapter) GenerateIRNFull(ctx context.Context, req *port.EInvoiceRequ
 	}, nil
 }
 
-// CancelIRN cancels an IRN via the NIC API.
+// CancelIRN fails closed because NIC IRN cancellation requires tenant/entity
+// credentials and a cancellation reason code; use CancelIRNFull (via
+// EInvoiceService.CancelEInvoice) instead.
 func (n *NICAdapter) CancelIRN(ctx context.Context, irn string, reason string) error {
-	// For cancellation, we need a tenant context — we use a simplified approach
-	// The caller should ensure the right config is available
-	n.logger.Info("CancelIRN called", "irn", irn, "reason", reason)
+	n.logger.WarnContext(ctx, "direct CancelIRN called without tenant context", "irn", irn)
+	return fmt.Errorf("direct CancelIRN not supported without tenant context; use CancelIRNFull")
+}
 
-	// In a real implementation, we'd look up the config by the invoice's tenant
-	// For now, return nil (cancel is a soft operation)
+// CancelIRNFull cancels an IRN with the NIC IRP API using the issuing tenant
+// and entity's credentials and the GST cancellation reason code (1-4).
+func (n *NICAdapter) CancelIRNFull(ctx context.Context, req *port.CancelIRNRequest) error {
+	if req == nil {
+		return fmt.Errorf("cancel IRN request is required")
+	}
+	if strings.TrimSpace(req.IRN) == "" {
+		return fmt.Errorf("IRN is required for cancellation")
+	}
+	if req.CancelCode < 1 || req.CancelCode > 4 {
+		return fmt.Errorf("invalid cancel code %d, must be 1-4", req.CancelCode)
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if utf8.RuneCountInString(reason) > 100 {
+		return fmt.Errorf("cancellation reason must be 100 characters or fewer")
+	}
+
+	config, err := n.resolveConfig(ctx, req.TenantID, req.EntityID)
+	if err != nil {
+		return err
+	}
+
+	token, err := n.authenticate(ctx, config)
+	if err != nil {
+		return fmt.Errorf("authentication failed: %w", err)
+	}
+
+	payload := struct {
+		IRN    string `json:"Irn"`
+		CnlRsn string `json:"CnlRsn"`
+		CnlRem string `json:"CnlRem"`
+	}{
+		IRN:    strings.TrimSpace(req.IRN),
+		CnlRsn: strconv.Itoa(req.CancelCode),
+		CnlRem: reason,
+	}
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal cancel payload: %w", err)
+	}
+
+	encryptedPayload, err := encryptPayload(payloadJSON, token.SEK)
+	if err != nil {
+		return fmt.Errorf("failed to encrypt cancel payload: %w", err)
+	}
+
+	bodyBytes, err := json.Marshal(map[string]string{"Data": encryptedPayload})
+	if err != nil {
+		return fmt.Errorf("failed to marshal cancel request body: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, n.baseURL+"/eicore/v1.03/Invoice/Cancel", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create cancel IRN request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("client_id", config.ClientID)
+	httpReq.Header.Set("client_secret", config.ClientSecret)
+	httpReq.Header.Set("Gstin", config.GSTIN)
+	httpReq.Header.Set("AuthToken", token.Token)
+
+	resp, err := n.httpClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("NIC cancel API call failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("failed to read cancel response: %w", err)
+	}
+
+	var apiResp struct {
+		Status       int `json:"Status"`
+		ErrorDetails []struct {
+			ErrorCode    string `json:"error_code"`
+			ErrorMessage string `json:"error_message"`
+		} `json:"ErrorDetails"`
+	}
+	if err := json.Unmarshal(body, &apiResp); err != nil {
+		return fmt.Errorf("failed to parse cancel API response (HTTP %d): %w", resp.StatusCode, err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("NIC IRN cancellation failed with HTTP %d", resp.StatusCode)
+	}
+	if apiResp.Status != 1 {
+		errMsg := "IRN cancellation failed"
+		errCode := ""
+		if len(apiResp.ErrorDetails) > 0 {
+			errMsg = apiResp.ErrorDetails[0].ErrorMessage
+			errCode = apiResp.ErrorDetails[0].ErrorCode
+		}
+		n.logger.ErrorContext(ctx, "IRN cancellation failed", "error", errMsg, "code", errCode)
+		if errCode != "" {
+			return fmt.Errorf("NIC IRN cancellation failed (%s): %s", errCode, errMsg)
+		}
+		return fmt.Errorf("NIC IRN cancellation failed: %s", errMsg)
+	}
 	return nil
 }
 
