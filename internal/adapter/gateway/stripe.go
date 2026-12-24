@@ -307,12 +307,12 @@ func (s *StripeGateway) CreateSetupIntent(ctx context.Context, stripeCustomerID 
 }
 
 // CreateBankAccountSetupIntent creates a SetupIntent that collects and saves a
-// reusable US bank account (ACH) against stripeCustomerID via Stripe Financial
-// Connections — the buyer authenticates with their bank (instant verification),
-// which captures the account and the Nacha debit mandate in one flow. Usage is
-// off_session so the saved us_bank_account can be debited for future invoices.
-// Returns the client_secret the browser's collectBankAccountForSetup confirms.
-// (US Market Readiness, Inc 3a; micro-deposit fallback is a later enhancement.)
+// reusable US bank account (ACH) against stripeCustomerID. Verification is set
+// to "automatic": Stripe uses Financial Connections instant verification when
+// the buyer's bank supports it and falls back to micro-deposits otherwise.
+// Usage is off_session so the saved us_bank_account can be debited for future
+// invoices. Returns the client_secret the browser's collectBankAccountForSetup
+// (and, when needed, verifyMicrodepositsForSetup) confirms.
 func (s *StripeGateway) CreateBankAccountSetupIntent(ctx context.Context, stripeCustomerID string, metadata map[string]string) (string, error) {
 	params := &stripe.SetupIntentParams{
 		Customer:           stripe.String(stripeCustomerID),
@@ -320,10 +320,9 @@ func (s *StripeGateway) CreateBankAccountSetupIntent(ctx context.Context, stripe
 		PaymentMethodTypes: stripe.StringSlice([]string{string(stripe.PaymentMethodTypeUSBankAccount)}),
 		PaymentMethodOptions: &stripe.SetupIntentPaymentMethodOptionsParams{
 			USBankAccount: &stripe.SetupIntentPaymentMethodOptionsUSBankAccountParams{
-				// Instant only (Financial Connections). A bank without instant
-				// support fails here rather than dropping to micro-deposits —
-				// that fallback is deferred (see docs/design-us-ach.md).
-				VerificationMethod: stripe.String("instant"),
+				// Automatic: Financial Connections instant verification first,
+				// with micro-deposit fallback for banks without instant support.
+				VerificationMethod: stripe.String("automatic"),
 				FinancialConnections: &stripe.SetupIntentPaymentMethodOptionsUSBankAccountFinancialConnectionsParams{
 					Permissions: stripe.StringSlice([]string{
 						string(stripe.SetupIntentPaymentMethodOptionsUSBankAccountFinancialConnectionsPermissionPaymentMethod),
