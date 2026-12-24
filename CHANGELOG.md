@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.15.0] - 2026-12-23 — The billing lifecycle release
+## [0.15.0] - 2026-12-24 — The billing lifecycle release
 
 0.15.0 hardens the end-to-end money lifecycle: scheduled renewals, dunning
 write-offs, hosted checkout, BYO Stripe cards, customer email links, and final
@@ -23,6 +23,18 @@ docs, production uptime monitoring, and dependency security patches.
   `app.recurso.dev`, and `recurso.dev` (#814).
 - End-to-end Postgres tests for scheduled renewals (#787) and metered usage on
   scheduled renewals (#788), plus a real Stripe test-mode renewal suite (#793).
+- Adyen webhook handler (`POST /webhooks/adyen`) with HMAC-SHA256 base64
+  verification, `\`/`:` escaping, fail-closed `503` when `ADYEN_HMAC_KEY` is
+  unset, per-item dedup, and `AUTHORISATION` / `CAPTURE` / `REFUND` handling
+  (#832).
+- Stripe ACH micro-deposit verification in the portal (`PortalPaymentMethod`)
+  via `verifyMicrodepositsForSetup`, switching `CreateBankAccountSetupIntent`
+  to `verification_method: "automatic"` with instant-first fallback for both
+  `amounts` and `descriptor_code` plus optional Stripe hosted verification link
+  (#833).
+- Seller-side referral code generation UI in `Referrals.jsx` (#829).
+- Unit tests for accounting OAuth and Tally adapter (#827), NIC adapter, SMTP
+  sender, and webhook worker (#828).
 - Generated `porttest.Unimplemented<Iface>` doubles for all port interfaces (#751).
 - Frontend Vitest coverage thresholds in CI and Go coverage floor raised to 43% (#756).
 - `docs/` now includes the dashboard source-of-truth docs (#784) and a refreshed
@@ -44,8 +56,14 @@ docs, production uptime monitoring, and dependency security patches.
 - OpenAPI now documents dispute outcomes, write-off ledger legs, public auth
   routes, the collections pause flag, and every list endpoint's pagination
   default and cap (#754, #757).
-- Upgraded `vitest` and `@vitest/coverage-v8` to 5.0.0 together (#811) and bumped
-  `github.com/redis/go-redis/v9` from 9.19.0 to 9.22.0 (#747).
+- Upgraded `vitest` and `@vitest/coverage-v8` to 5.0.0 together (#811), bumped
+  `github.com/redis/go-redis/v9` from 9.19.0 to 9.22.0 (#747), and landed
+  Go/npm/Docker/Actions minor and patch updates (#758, #761, #775, #806, #815,
+  #821).
+- Added distributed locking (`SetLocker`) to daily background workers
+  (accounting sync, CRM sync, S3 export, churn analysis) (#825).
+- Migrated 75 raw `response?.data?.error?.message` sites across the top 15
+  frontend files to the shared `errorMessage()` helper (#830, #835).
 - The production image is pinned to `v0.15.0` in `k8s/deployment.yaml`.
 
 ### Fixed
@@ -86,8 +104,28 @@ docs, production uptime monitoring, and dependency security patches.
 - Over-total dispute credits return `400` instead of `500`, and `/health` pings
   with the request context (#755).
 - Executions claim test tolerates other tenants' due rows (#752).
+- Implemented real NIC IRN cancellation (`CancelIRNFull` / `port.IRNCanceller`)
+  against `/eicore/v1.03/Invoice/Cancel` and changed direct `CancelIRN` to fail
+  closed instead of silently returning `nil` (#834).
+- Fixed worker `tickerMu` races, checked `ctx.Err()` in churn scans, and
+  refreshed `HANDOFF.md` and `docs/backlog.md` (#824).
+- Hardened webhook currency/amount/paid guards, GoCardless batch errors,
+  Razorpay `hmac.Equal`, unique refund idempotency keys, query escaping,
+  `RESIDENCY_MODE`/`DEMO_MODE` guards, CORS `PATCH`, and outbound HTTP timeouts
+  (#822).
+- Fixed frontend trust, branding (`Recurso`), currency filters/rewards,
+  error/retry states, `ConfirmDialog` for tenant removal, and Vite 8 config
+  (#823, #826).
 
 ### Security
+
+- Enforced ENG-172 BYO tenant binding across Stripe webhook handlers:
+  `handleSubscriptionDeleted`, `handleACHReturn`, `settleAttempt`,
+  `handlePaymentIntentProcessing`, and defense-in-depth on
+  `handlePaymentIntentPaymentFailed` via a shared `tenantBelongsToWebhookConn`
+  helper (#836).
+- Bumped `next` to `15.5.31` and ran `npm audit fix` for `semver` in
+  `examples/nextjs-starter` (#831).
 
 - Patched reachable vulnerabilities: Go 1.26.10 → 1.26.11 → 1.26.12,
   `golang.org/x/net` v0.60.0 → v0.62.0 → v0.64.0 (plus `x/crypto`, `x/sync`,
