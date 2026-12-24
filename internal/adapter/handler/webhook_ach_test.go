@@ -312,3 +312,70 @@ func TestACHWebhook_GenuineFullReturnStillProcesses(t *testing.T) {
 		t.Errorf("genuine return must reopen: calls=%d status=%s", repo.reverseCalls, repo.inv.Status)
 	}
 }
+
+// ENG-172: on a BYO (:connID) webhook route, handleACHReturn must refuse to
+// mark returned or reverse a settled payment attempt owned by another tenant.
+func TestACHWebhook_CrossTenantBYOReturnIsIgnored(t *testing.T) {
+	h, attempts, repo := classificationFixture()
+	attackerTenant := uuid.New()
+	attackerCtx := context.WithValue(context.Background(), webhookConnTenantKey, attackerTenant)
+
+	ref := refundEvt("pi_cls", stripe.RefundStatusSucceeded)
+	ref.Amount = 0 // mirrors report repro skipping full-amount guard
+
+	if err := h.handleACHReturn(attackerCtx, ref); err != nil {
+		t.Fatalf("cross-tenant BYO ACH return must be acked (nil error), got %v", err)
+	}
+	if got := attempts.byPI["pi_cls"].Status; got != domain.PaymentAttemptSucceeded {
+		t.Errorf("victim attempt status = %s, want succeeded", got)
+	}
+	if repo.reverseCalls != 0 || repo.inv.Status != domain.InvoiceStatusPaid {
+		t.Errorf("victim invoice must stay paid: calls=%d status=%s", repo.reverseCalls, repo.inv.Status)
+	}
+}
+
+// ENG-172: settleAttempt and handlePaymentIntentProcessing must not mutate
+// another tenant's PaymentAttempt even when metadata.invoice_id points to the
+// attacker's own invoice.
+func TestACHWebhook_CrossTenantBYOAttemptUpdatesAreIgnored(t *testing.T) {
+	victimTenant, attackerTenant, attackerInvID := uuid.New(), uuid.New(), uuid.New()
+	attempts := newMemAttempts()
+	attempts.byPI["pi_victim"] = &domain.PaymentAttempt{
+		GatewayPaymentIntentID: "pi_victim",
+		TenantID:               victimTenant,
+		Status:                 domain.PaymentAttemptInitiated,
+	}
+	h := &WebhookHandler{
+		logger:          slog.Default(),
+		paymentAttempts: attempts,
+		invoiceRepo:     &achInvoiceRepo{inv: &domain.Invoice{ID: attackerInvID, TenantID: attackerTenant}},
+	}
+	attackerCtx := context.WithValue(context.Background(), webhookConnTenantKey, attackerTenant)
+
+	// processing with attacker's own invoice metadata + victim's PI ID
+	pi := stripe.PaymentIntent{
+		ID:       "pi_victim",
+		Metadata: map[string]string{"invoice_id": attackerInvID.String()},
+	}
+	if err := h.handlePaymentIntentProcessing(attackerCtx, piEvent(pi)); err != nil {
+		t.Fatalf("handlePaymentIntentProcessing: %v", err)
+	}
+	if got := attempts.byPI["pi_victim"].Status; got != domain.PaymentAttemptInitiated {
+		t.Errorf("processing mutated victim attempt to %s, want initiated", got)
+	}
+
+	// settleAttempt with victim's PI ID
+	h.settleAttempt(attackerCtx, "pi_victim")
+	if got := attempts.byPI["pi_victim"].Status; got != domain.PaymentAttemptInitiated {
+		t.Errorf("settleAttempt mutated victim attempt to %s, want initiated", got)
+	}
+
+	// payment_failed with victim's PI ID (even if invoice lookup is unavailable)
+	h.invoiceRepo = nil
+	if err := h.handlePaymentIntentPaymentFailed(attackerCtx, piEvent(pi)); err != nil {
+		t.Fatalf("handlePaymentIntentPaymentFailed: %v", err)
+	}
+	if got := attempts.byPI["pi_victim"].Status; got != domain.PaymentAttemptInitiated {
+		t.Errorf("payment_failed mutated victim attempt to %s, want initiated", got)
+	}
+}

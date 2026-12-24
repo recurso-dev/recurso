@@ -209,6 +209,11 @@ func (h *WebhookHandler) settleAttempt(ctx context.Context, paymentIntentID stri
 	if err != nil || existing == nil {
 		return
 	}
+	if !tenantBelongsToWebhookConn(ctx, existing.TenantID) {
+		h.logger.Warn("BYO stripe webhook referenced another tenant's payment attempt — ignoring settle",
+			"payment_intent_id", paymentIntentID, "conn_tenant", webhookConnTenant(ctx), "attempt_tenant", existing.TenantID)
+		return
+	}
 	now := time.Now().UTC()
 	if err := h.paymentAttempts.UpdateStatusByPaymentIntent(ctx, paymentIntentID, domain.PaymentAttemptSucceeded, "", &now); err != nil {
 		h.logger.Error("failed to settle payment attempt", "payment_intent_id", paymentIntentID, "error", err)
@@ -244,6 +249,11 @@ func (h *WebhookHandler) handlePaymentIntentProcessing(ctx context.Context, even
 		return nil
 	}
 	if existing, _ := h.paymentAttempts.GetByPaymentIntentID(ctx, pi.ID); existing != nil {
+		if !tenantBelongsToWebhookConn(ctx, existing.TenantID) {
+			h.logger.Warn("BYO stripe webhook referenced another tenant's payment attempt — ignoring processing",
+				"payment_intent_id", pi.ID, "conn_tenant", webhookConnTenant(ctx), "attempt_tenant", existing.TenantID)
+			return nil
+		}
 		return h.paymentAttempts.UpdateStatusByPaymentIntent(ctx, pi.ID, domain.PaymentAttemptProcessing, "", nil)
 	}
 	return h.paymentAttempts.Create(ctx, &domain.PaymentAttempt{
@@ -274,6 +284,11 @@ func (h *WebhookHandler) handlePaymentIntentPaymentFailed(ctx context.Context, e
 	existing, _ := h.paymentAttempts.GetByPaymentIntentID(ctx, pi.ID)
 	if existing == nil {
 		return nil // not an attempt we're tracking
+	}
+	if !tenantBelongsToWebhookConn(ctx, existing.TenantID) {
+		h.logger.Warn("BYO stripe webhook referenced another tenant's payment attempt — ignoring failure",
+			"payment_intent_id", pi.ID, "conn_tenant", webhookConnTenant(ctx), "attempt_tenant", existing.TenantID)
+		return nil
 	}
 	if h.invoiceRepo != nil {
 		inv, err := h.invoiceRepo.GetByIDPublic(ctx, existing.InvoiceID)
@@ -444,6 +459,16 @@ func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event st
 		return fmt.Errorf("failed to find subscription by stripe ID %s: %w", stripeSub.ID, err)
 	}
 
+	if sub == nil {
+		return nil
+	}
+	if !tenantBelongsToWebhookConn(ctx, sub.TenantID) {
+		h.logger.Warn("BYO stripe webhook referenced another tenant's subscription — ignoring",
+			"subscription_id", sub.ID, "stripe_subscription_id", stripeSub.ID,
+			"conn_tenant", webhookConnTenant(ctx), "subscription_tenant", sub.TenantID)
+		return nil
+	}
+
 	// Use Cancel with tenant context
 	ctxWithTenant := context.WithValue(ctx, domain.TenantIDKey, sub.TenantID)
 	_, err = h.subService.Cancel(ctxWithTenant, sub.TenantID, sub.ID, true, "stripe_webhook", "subscription deleted in Stripe")
@@ -591,6 +616,12 @@ func (h *WebhookHandler) handleACHReturn(ctx context.Context, ref *stripe.Refund
 		// no credit note AND no attempt is nothing we track — swallow it.
 		h.logger.Info("stripe refund with no credit note and no ACH attempt — ignored",
 			"refund_id", ref.ID, "payment_intent_id", piID)
+		return nil
+	}
+	if !tenantBelongsToWebhookConn(ctx, attempt.TenantID) {
+		h.logger.Warn("BYO stripe webhook referenced another tenant's ACH return — ignoring",
+			"refund_id", ref.ID, "payment_intent_id", piID,
+			"conn_tenant", webhookConnTenant(ctx), "attempt_tenant", attempt.TenantID)
 		return nil
 	}
 
