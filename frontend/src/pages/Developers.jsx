@@ -332,10 +332,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["webhooks"] });
     },
     onError: (error) =>
-      toast.error(
-        "Failed to create webhook: " +
-          (error.response?.data?.error?.message || error.message)
-      ),
+      toast.error(errorMessage(error, "Failed to create webhook")),
   });
   const handleCreateWebhook = () => {
     if (!newWebhook.url || newWebhook.events.length === 0) {
@@ -353,7 +350,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
     onError: (error) =>
-      toast.error(error.response?.data?.error?.message || "Failed to revoke key"),
+      toast.error(errorMessage(error, "Failed to revoke key")),
   });
   const handleRevokeKey = () => {
     if (!revokeKeyTarget) return;
@@ -368,7 +365,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["webhooks"] });
     },
     onError: (error) =>
-      toast.error(error.response?.data?.error?.message || "Failed to delete webhook"),
+      toast.error(errorMessage(error, "Failed to delete webhook")),
   });
   const handleDeleteWebhook = () => {
     if (!deleteWebhookTarget) return;
@@ -390,11 +387,7 @@ export default function Developers() {
       queryClient.invalidateQueries({ queryKey: ["event-deliveries", eventId] });
     },
     onError: (error) =>
-      toast.error(
-        error.response?.data?.error?.message ||
-          error.message ||
-          "Failed to queue re-delivery"
-      ),
+      toast.error(errorMessage(error, "Failed to queue re-delivery")),
   });
   const handleRedeliver = (eventId) => redeliverMutation.mutate(eventId);
   const redeliveringId = redeliverMutation.isPending

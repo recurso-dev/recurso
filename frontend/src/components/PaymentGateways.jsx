@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { CreditCard, Check, Copy, Link2 } from "lucide-react";
 
@@ -102,7 +103,7 @@ export default function PaymentGateways() {
       setConnections(res.data?.data?.connections || []);
       setVaultReady(res.data?.data?.vault_ready ?? true);
     } catch (err) {
-      setError(err?.response?.data?.error?.message || "Failed to load payment gateways");
+      setError(errorMessage(err, "Failed to load payment gateways"));
     } finally {
       setLoading(false);
     }
@@ -133,7 +134,7 @@ export default function PaymentGateways() {
       setConnectTarget(null);
       load();
     } catch (err) {
-      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to connect");
+      toast.error(sentence(errorMessage(err, "Failed to connect")));
     } finally {
       setSaving(false);
     }
@@ -147,7 +148,7 @@ export default function PaymentGateways() {
       setDisconnectTarget(null);
       load();
     } catch (err) {
-      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to disconnect");
+      toast.error(sentence(errorMessage(err, "Failed to disconnect")));
     } finally {
       setDisconnecting(false);
     }
@@ -162,7 +163,7 @@ export default function PaymentGateways() {
       setWebhookInput((p) => ({ ...p, [provider]: "" }));
       load();
     } catch (err) {
-      toast.error(sentence(err?.response?.data?.error?.message) || "Failed to save webhook secret");
+      toast.error(sentence(errorMessage(err, "Failed to save webhook secret")));
     }
   };
 

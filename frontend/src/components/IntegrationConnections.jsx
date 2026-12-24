@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { Check, Plug } from "lucide-react";
 
@@ -161,7 +162,7 @@ export default function IntegrationConnections() {
       setConnections(res.data?.data?.connections || []);
       setVaultReady(res.data?.data?.vault_ready ?? true);
     } catch (err) {
-      setError(err?.response?.data?.error?.message || "Failed to load integrations");
+      setError(errorMessage(err, "Failed to load integrations"));
     } finally {
       setLoading(false);
     }
@@ -201,7 +202,7 @@ export default function IntegrationConnections() {
       setConnectTarget(null);
       load();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to connect");
+      toast.error(errorMessage(err, "Failed to connect"));
     } finally {
       setSaving(false);
     }
@@ -223,7 +224,7 @@ export default function IntegrationConnections() {
           : "Connection works — no contacts with an email to sync yet.",
       );
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "CRM sync failed");
+      toast.error(errorMessage(err, "CRM sync failed"));
     } finally {
       setCrmSyncing(false);
     }
@@ -237,7 +238,7 @@ export default function IntegrationConnections() {
       setDisconnectTarget(null);
       load();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to disconnect");
+      toast.error(errorMessage(err, "Failed to disconnect"));
     } finally {
       setDisconnecting(false);
     }

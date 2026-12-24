@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useEffect, useState } from "react";
 import { Plus, Trash2, Power, ClipboardList, Gift, ShieldQuestion } from "lucide-react";
 
@@ -62,7 +63,7 @@ export default function CancelFlowDetail({ flowId, isOpen, onClose, onChanged })
       const res = await api.getCancelFlow(flowId);
       setFlow(res.data);
     } catch (err) {
-      setError(err?.response?.data?.error?.message || "Failed to load flow");
+      setError(errorMessage(err, "Failed to load flow"));
     } finally {
       setLoading(false);
     }
@@ -106,7 +107,7 @@ export default function CancelFlowDetail({ flowId, isOpen, onClose, onChanged })
       await load();
       onChanged?.();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to update flow");
+      toast.error(errorMessage(err, "Failed to update flow"));
     }
   };
 
@@ -130,7 +131,7 @@ export default function CancelFlowDetail({ flowId, isOpen, onClose, onChanged })
       await load();
       onChanged?.();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to save step");
+      toast.error(errorMessage(err, "Failed to save step"));
     } finally {
       setSaving(false);
     }
@@ -146,7 +147,7 @@ export default function CancelFlowDetail({ flowId, isOpen, onClose, onChanged })
       await load();
       onChanged?.();
     } catch (err) {
-      toast.error(err?.response?.data?.error?.message || "Failed to delete step");
+      toast.error(errorMessage(err, "Failed to delete step"));
     } finally {
       setDeleting(false);
     }

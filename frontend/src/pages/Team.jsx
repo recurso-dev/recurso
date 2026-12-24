@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/sonner";
@@ -68,7 +69,7 @@ export default function Team() {
       invalidateTeam();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to send invitation"),
+      toast.error(errorMessage(err, "Failed to send invitation")),
   });
   const busy = inviteMutation.isPending;
 
@@ -79,7 +80,7 @@ export default function Team() {
       invalidateTeam();
     },
     onError: (err) =>
-      toast.error(err?.response?.data?.error?.message || "Failed to update role"),
+      toast.error(errorMessage(err, "Failed to update role")),
   });
 
   const removeMutation = useMutation({
@@ -88,7 +89,7 @@ export default function Team() {
       setRemoveTarget(null);
       invalidateTeam();
     },
-    onError: (err) => toast.error(err?.response?.data?.error?.message || "Failed to remove"),
+    onError: (err) => toast.error(errorMessage(err, "Failed to remove")),
   });
 
   const invite = (e) => {
@@ -152,9 +153,7 @@ export default function Team() {
                 <TableCell colSpan={5}>
                   <ErrorState
                     title="Couldn't load the team"
-                    message={
-                      queryError?.response?.data?.error?.message || queryError?.message
-                    }
+                    message={errorMessage(queryError, "Failed to load team")}
                     onRetry={refetch}
                   />
                 </TableCell>
