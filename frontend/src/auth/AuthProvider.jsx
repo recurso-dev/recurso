@@ -43,7 +43,11 @@ export const AuthProvider = ({ children }) => {
                     break
                 } catch (err) {
                     const status = err?.response?.status
-                    if (status === 401 || attempt === 2) {
+                    // Fail fast when unauthenticated (401) or when the API is
+                    // unreachable/CORS-blocked (!err?.response) so public pages
+                    // don't stall on a blank spinner for 2+ seconds. Transient
+                    // HTTP failures (5xx/429) still retry with backoff.
+                    if (status === 401 || !err?.response || attempt === 2) {
                         if (active) setUser(null)
                         break
                     }

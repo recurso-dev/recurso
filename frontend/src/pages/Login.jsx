@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router";
-import { Layers, LogIn, KeyRound, ShieldCheck, ArrowLeft } from "lucide-react";
+import { Layers, KeyRound, ShieldCheck, ArrowLeft, ArrowUpRight } from "lucide-react";
 
 import { API_ROOT, endpoints } from "@/lib/api";
 import { useAuth } from "@/auth/AuthProvider";
@@ -177,7 +177,7 @@ export default function Login() {
             ) : !apiKeyMode ? (
               <>
               <form onSubmit={handleLogin} className="space-y-5">
-                <FormField label="Email" htmlFor="email" required>
+                <FormField label="Email" htmlFor="email">
                   <Input
                     id="email"
                     type="email"
@@ -189,24 +189,26 @@ export default function Login() {
                     placeholder="you@company.com"
                   />
                 </FormField>
-                <FormField label="Password" htmlFor="password" required>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="password" className="text-sm font-medium leading-none text-foreground">
+                      Password
+                    </label>
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-medium text-primary hover:text-primary/80 hover:underline underline-offset-4"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <PasswordInput
                     id="password"
                     autoComplete="current-password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Enter your password"
                   />
-                </FormField>
-
-                <div className="-mt-2 text-right">
-                  <Link
-                    to="/forgot-password"
-                    className="text-xs font-medium text-primary hover:text-primary/80"
-                  >
-                    Forgot password?
-                  </Link>
                 </div>
 
                 {error && (
@@ -216,7 +218,6 @@ export default function Login() {
                 )}
 
                 <Button type="submit" className="w-full" disabled={checking}>
-                  <LogIn className="h-4 w-4" />
                   {checking ? "Signing in…" : "Sign in"}
                 </Button>
               </form>
@@ -282,7 +283,7 @@ export default function Login() {
                 setApiKeyMode((m) => !m);
                 setError(null);
               }}
-              className="mt-4 w-full text-center text-xs text-muted-foreground hover:text-foreground"
+              className="mt-4 w-full text-center text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
             >
               {apiKeyMode ? "← Back to email login" : "Log in with an API key instead"}
             </button>
@@ -290,13 +291,27 @@ export default function Login() {
           </CardContent>
         </Card>
 
-        <div className="mt-6 text-center">
+        <div className="mt-6 space-y-3 text-center">
           <p className="text-sm text-muted-foreground">
             Don't have a workspace?{" "}
             <Link to="/register" className="font-semibold text-primary hover:text-primary/80">
               Create one
             </Link>
           </p>
+          <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
+            <Link to="/" className="transition-colors hover:text-foreground">
+              Home
+            </Link>
+            <a
+              href="https://docs.recurso.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 transition-colors hover:text-foreground"
+            >
+              Documentation
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
         </div>
       </div>
     </div>
