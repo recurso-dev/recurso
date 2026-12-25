@@ -136,9 +136,9 @@ function EventDeliveries({ state }) {
   );
 }
 
-// Authenticated-request quickstart shown under the API keys tab, in the three
-// languages most teams reach for first. Keys are `rsk_live_`/`rsk_test_` and
-// authenticate via a Bearer header (docs/API_GUIDELINES.md).
+// Authenticated-request quickstart shown under the API keys tab, in cURL and
+// the three official SDKs. Keys are `rsk_live_`/`rsk_test_` and authenticate via
+// a Bearer header (docs/API_GUIDELINES.md).
 const QUICKSTART_TABS = [
   {
     label: "cURL",
@@ -147,56 +147,66 @@ const QUICKSTART_TABS = [
   },
   {
     label: "Node",
-    code: `const res = await fetch("https://api.recurso.dev/v1/customers", {
-  headers: { Authorization: "Bearer rsk_live_..." },
+    code: `import { Recurso } from "recurso";
+
+const recurso = new Recurso("rsk_live_...", {
+  baseUrl: "https://api.recurso.dev",
 });
-const { data } = await res.json();`,
+const { data } = await recurso.customers.list();`,
+  },
+  {
+    label: "Go",
+    code: `client := recurso.NewClient(
+    "rsk_live_...",
+    recurso.WithBaseURL("https://api.recurso.dev/v1"),
+)
+customers, err := client.Customers.List(ctx, nil)`,
   },
   {
     label: "Python",
-    code: `import requests
+    code: `from recurso import AuthenticatedClient
+from recurso.api.customers import list_customers
 
-res = requests.get(
-    "https://api.recurso.dev/v1/customers",
-    headers={"Authorization": "Bearer rsk_live_..."},
+client = AuthenticatedClient(
+    base_url="https://api.recurso.dev",
+    token="rsk_live_...",
 )
-data = res.json()["data"]`,
+with client as c:
+    res = list_customers.sync(client=c)`,
   },
 ];
 
 // Signature-verification sample shown under the Webhooks tab. Deliveries carry
 // `X-Recurso-Signature: hex(HMAC-SHA256(endpoint secret, raw body))`; verify
 // against the RAW body with a constant-time compare (see webhook_worker.go).
+// Uses each SDK's built-in helper (constant-time, rejects empty/malformed hex).
 const WEBHOOK_VERIFY_TABS = [
   {
     label: "Node",
-    code: `import crypto from "node:crypto";
+    code: `import { verifyWebhookSignature, WEBHOOK_SIGNATURE_HEADER } from "recurso";
 
 // Mount express.raw({ type: "application/json" }) so req.body is the raw Buffer.
-export function verifyWebhook(req, secret) {
-  const signature = req.headers["x-recurso-signature"];
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(req.body)
-    .digest("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected),
-  );
+const signature = req.headers[WEBHOOK_SIGNATURE_HEADER.toLowerCase()] ?? "";
+if (!verifyWebhookSignature(secret, req.body, String(signature))) {
+  return res.status(401).send("invalid signature");
+}`,
+  },
+  {
+    label: "Go",
+    code: `body, _ := io.ReadAll(r.Body)
+sig := r.Header.Get(recurso.WebhookSignatureHeader)
+if !recurso.VerifyWebhookSignature(secret, body, sig) {
+    http.Error(w, "invalid signature", http.StatusUnauthorized)
+    return
 }`,
   },
   {
     label: "Python",
-    code: `import hmac, hashlib
+    code: `from recurso import WEBHOOK_SIGNATURE_HEADER, verify_webhook_signature
 
-def verify_webhook(request, secret):
-    signature = request.headers.get("X-Recurso-Signature", "")
-    expected = hmac.new(
-        secret.encode(),
-        request.get_data(),  # the raw request body, not a re-serialized dict
-        hashlib.sha256,
-    ).hexdigest()
-    return hmac.compare_digest(signature, expected)`,
+signature = request.headers.get(WEBHOOK_SIGNATURE_HEADER, "")
+if not verify_webhook_signature(secret, request.get_data(), signature):
+    return ("invalid signature", 401)`,
   },
 ];
 
