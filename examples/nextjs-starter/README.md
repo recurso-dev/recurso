@@ -16,6 +16,7 @@ so your secret API key is never shipped to the browser.
 | Fake signup   | `/pricing`  | `POST /v1/customers`, `POST /v1/subscriptions` |
 | Account       | `/account`  | `GET /v1/subscriptions/{id}/usage`       |
 | Feature gate  | `/feature`  | `GET /v1/entitlements/check`             |
+| Webhook       | `/api/webhooks/recurso` | Verifies `X-Recurso-Signature` (HMAC-SHA256) |
 
 After signup, the new customer/subscription ids are stored in `httpOnly`
 cookies so the account and feature pages can identify the session. A real app
@@ -51,6 +52,7 @@ Open http://localhost:3000, go to **Pricing**, complete the signup, then visit
 | ------------------ | --------------------------------------------------------- |
 | `RECURSO_API_URL`  | Base URL of the Recurso API (default `http://localhost:8080`) |
 | `RECURSO_API_KEY`  | **Secret** API key. Server-side only — never expose it.   |
+| `RECURSO_WEBHOOK_SECRET` | Webhook endpoint signing secret for `POST /api/webhooks/recurso`. |
 
 > The key is read only in `lib/recurso.ts`, which is imported exclusively by
 > server components and the route handler. Do not import it from a
@@ -63,10 +65,12 @@ Open http://localhost:3000, go to **Pricing**, complete the signup, then visit
 - **Feature page shows "Locked"?** Expected out of the box — the demo seed
   doesn't grant the `advanced_reports` feature. Grant it to a plan with
   `PUT /v1/plans/{id}/entitlements`, then reload.
-- **No SDK dependency.** This starter uses plain `fetch` to stay
-  dependency-free. A typed Node SDK is available as
-  [`recurso` on npm](https://www.npmjs.com/package/recurso)
-  (`npm install recurso`) if you prefer typed calls.
+- **No SDK dependency.** This starter uses plain `fetch` (and stdlib
+  `node:crypto` for webhook verification) to stay dependency-free. A typed Node
+  SDK is available as [`recurso` on npm](https://www.npmjs.com/package/recurso)
+  (`npm install recurso`) if you prefer typed calls; once a release after
+  `1.2.0` is published, replace the local verifier in
+  `app/api/webhooks/recurso/route.ts` with `verifyWebhookSignature` from `recurso`.
 
 ## Build
 
