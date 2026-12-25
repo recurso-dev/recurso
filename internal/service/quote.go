@@ -254,11 +254,10 @@ func (s *QuoteService) ConvertToInvoice(ctx context.Context, id, tenantID uuid.U
 	// Create invoice from quote
 	dueDate := time.Now().AddDate(0, 0, 30) // Net 30
 
-	// Itemization (Phase 1): carry the quote's own line items onto the invoice so
-	// the converted invoice is itemized like every other path. Quotes have no
-	// per-line GST in Phase 1, so tax fields stay zero. (Note: the quote->invoice
-	// conversion currently only sets AmountDue, leaving Subtotal/TaxAmount at 0 —
-	// a pre-existing quirk unrelated to itemization; the lines reflect the quote.)
+	// Itemization: carry the quote's own line items onto the invoice so the
+	// converted invoice is itemized like every other path. Quotes have no
+	// per-line GST yet, so tax fields stay zero on individual lines while
+	// Subtotal/TaxAmount/Total carry the quote's exact figures (ENG-144).
 	var lines []domain.InvoiceItem
 	for _, li := range quote.LineItems {
 		desc := li.Description
@@ -273,6 +272,11 @@ func (s *QuoteService) ConvertToInvoice(ctx context.Context, id, tenantID uuid.U
 		lines = []domain.InvoiceItem{
 			newInvoiceLine(invID, fmt.Sprintf("Quote %s", quote.QuoteNumber), "", 1, int64(quote.Total), int64(quote.Total), InvoiceTax{}, time.Time{}),
 		}
+	} else if quote.DiscountAmount > 0 {
+		// Represent the quote-level discount as an explicit negative line so
+		// the itemized lines reconcile with Total - TaxAmount.
+		discount := int64(quote.DiscountAmount)
+		lines = append(lines, newInvoiceLine(invID, "Discount", "", 1, -discount, -discount, InvoiceTax{}, time.Time{}))
 	}
 
 	invoice := &domain.Invoice{
@@ -293,6 +297,9 @@ func (s *QuoteService) ConvertToInvoice(ctx context.Context, id, tenantID uuid.U
 		DueDate:   dueDate,
 		CreatedAt: time.Now(),
 	}
+	// A fully discounted ($0) converted quote has nothing owed — settle it
+	// immediately so dunning never chases it.
+	settleIfNothingOwed(invoice)
 
 	// Persist the invoice and atomically claim the quote in ONE transaction. The
 	// quotes.invoice_id FK is non-deferrable, so the invoice row must exist
