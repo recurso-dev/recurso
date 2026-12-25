@@ -29,5 +29,9 @@ describe("OnboardingChecklist", () => {
     );
     expect(await screen.findByText(/1 of 4 steps done/)).toBeInTheDocument();
     expect(screen.getByText(/next:/).textContent).toContain("Create your first plan");
+    expect(screen.getByRole("link", { name: /import from stripe/i })).toHaveAttribute(
+      "href",
+      "/settings/import"
+    );
   });
 });

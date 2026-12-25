@@ -14,14 +14,15 @@ import { useState } from "react";
 // that can drift) and deep-links to where the step is done. It disappears on
 // its own the moment the journey is complete, and can be dismissed early
 // (per-tenant, localStorage) by teams who imported instead.
-const DISMISS_KEY = "recurso.onboarding.dismissed";
+const DISMISS_PREFIX = "recurso.onboarding.dismissed";
 
-export default function OnboardingChecklist() {
+export default function OnboardingChecklist({ tenantId } = {}) {
+  const dismissKey = tenantId ? `${DISMISS_PREFIX}.${tenantId}` : DISMISS_PREFIX;
   // Storage-safe: private-mode browsers and some test environments have no
   // localStorage; the checklist must degrade to "shown", never crash Home.
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return window.localStorage?.getItem(DISMISS_KEY) === "1";
+      return window.localStorage?.getItem(dismissKey) === "1";
     } catch {
       return false;
     }
@@ -59,11 +60,14 @@ export default function OnboardingChecklist() {
     const body = res?.data?.data || res?.data;
     return (body?.connections || body || []).length;
   };
+  const vaultReady = gateways?.data?.data?.vault_ready ?? true;
 
   const steps = [
     {
       label: "Connect a payment gateway",
-      hint: "Stripe, Razorpay, or GoCardless — your keys, your money flow.",
+      hint: vaultReady
+        ? "Stripe, Razorpay, or GoCardless — your keys, your money flow."
+        : "Set GATEWAY_ENCRYPTION_KEY on the server to enable BYO gateway keys.",
       to: "/integrations",
       done: count(gateways) > 0,
     },
@@ -96,7 +100,7 @@ export default function OnboardingChecklist() {
 
   const dismiss = () => {
     try {
-      window.localStorage?.setItem(DISMISS_KEY, "1");
+      window.localStorage?.setItem(dismissKey, "1");
     } catch {
       /* storage unavailable — session-only dismissal */
     }
@@ -106,7 +110,7 @@ export default function OnboardingChecklist() {
   const next = steps.find((s) => !s.done);
 
   return (
-    <Card className="mb-6 border-success/20 bg-success/5/50 p-5">
+    <Card className="mb-6 border-success/20 bg-success/5 p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-foreground">
@@ -143,7 +147,7 @@ export default function OnboardingChecklist() {
             <Link
               to={step.to}
               className={cn(
-                "group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-primary/15/60",
+                "group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-primary/10",
                 step.done && "opacity-60"
               )}
             >
@@ -165,6 +169,13 @@ export default function OnboardingChecklist() {
           </li>
         ))}
       </ul>
+
+      <p className="mt-3 border-t border-success/15 pt-3 text-xs text-muted-foreground">
+        Already billing elsewhere?{" "}
+        <Link to="/settings/import" className="font-medium text-primary underline-offset-4 hover:underline">
+          Import from Stripe, Chargebee, or RevenueCat →
+        </Link>
+      </p>
     </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { BrowserRouter } from 'react-router';
 import Sidebar from '../Sidebar';
 import { describe, it, expect } from 'vitest';
@@ -67,5 +67,25 @@ describe('Sidebar (redesign)', () => {
         expect(barOf('Customers')).toHaveClass('transition-transform');
 
         expect(barOf('Home')).toHaveClass('scale-y-0');
+    });
+
+    it('collapses non-active groups while keeping the active route group open', () => {
+        window.localStorage?.clear?.();
+        renderWithRouter(<Sidebar />, { route: '/customers' });
+
+        // Collapse Books (inactive)
+        const booksBtn = screen.getByRole('button', { name: 'Books' });
+        fireEvent.click(booksBtn);
+        expect(booksBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Ledger')).toBeNull();
+
+        // Attempting to collapse Billing (contains active /customers) keeps it open
+        const billingBtn = screen.getByRole('button', { name: 'Billing' });
+        fireEvent.click(billingBtn);
+        expect(screen.getByText('Customers')).toBeInTheDocument();
+
+        // Expand Books again
+        fireEvent.click(booksBtn);
+        expect(screen.getByText('Ledger')).toBeInTheDocument();
     });
 });

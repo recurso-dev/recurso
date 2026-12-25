@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, Link } from "react-router";
-import { Search, Bell, LogOut, User, ChevronDown, FlaskConical, Menu } from "lucide-react";
+import { Search, Bell, LogOut, User, ChevronDown, FlaskConical, Menu, Settings, CreditCard, Users, ShieldCheck } from "lucide-react";
 
 import { useAuth } from "../../auth/AuthProvider";
 import { API_ROOT } from "../../lib/api";
@@ -176,6 +176,22 @@ export function DashboardLayout() {
                 <DropdownMenuItem onClick={() => navigate("/profile")}>
                   <User className="text-subtle" />
                   Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/settings")}>
+                  <Settings className="text-subtle" />
+                  Settings
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/settings/billing")}>
+                  <CreditCard className="text-subtle" />
+                  Billing & Plan
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/team")}>
+                  <Users className="text-subtle" />
+                  Team
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/security")}>
+                  <ShieldCheck className="text-subtle" />
+                  Security
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
