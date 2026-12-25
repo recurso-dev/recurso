@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import OnboardingChecklist from "../components/onboarding/OnboardingChecklist";
+import { useAuth } from "../auth/AuthProvider";
 import { Link, useNavigate } from "react-router";
 import { AreaChart, DonutChart } from "@tremor/react";
 import {
@@ -79,6 +80,7 @@ const AGING_BANDS = [
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const auth = useAuth();
 
   // One aggregate query for the whole overview. Each endpoint catches to null so
   // Promise.all never rejects — a single failed tile degrades rather than
@@ -402,7 +404,7 @@ export default function Dashboard() {
 
   return (
     <div>
-      <OnboardingChecklist />
+      <OnboardingChecklist tenantId={auth?.user?.tenant_id} />
       <PageHeader
         title="Home"
         description="A snapshot of your billing performance."
@@ -909,7 +911,11 @@ export default function Dashboard() {
                   {agingRows.map((band) => {
                     const pct = agingTotal ? (band.amount / agingTotal) * 100 : 0;
                     return (
-                      <div key={band.key}>
+                      <Link
+                        key={band.key}
+                        to="/finance/invoice-aging"
+                        className="block rounded-md px-2 py-1 -mx-2 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
                         <div className="flex items-baseline justify-between text-sm">
                           <span className="text-muted-foreground">{band.label}</span>
                           <span className="font-medium tabular-nums text-foreground">
@@ -922,7 +928,7 @@ export default function Dashboard() {
                             style={{ width: `${pct}%`, backgroundColor: band.hex }}
                           />
                         </div>
-                      </div>
+                      </Link>
                     );
                   })}
                 </div>

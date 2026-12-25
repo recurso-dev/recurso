@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Layers } from "lucide-react";
@@ -52,9 +53,7 @@ export default function Register() {
       await registerAccount(country ? { ...rest, country } : rest);
       navigate("/");
     } catch (err) {
-      setError(
-        err.response?.data?.error?.message || "Registration failed. Please try again."
-      );
+      setError(errorMessage(err, "Registration failed. Please try again."));
     } finally {
       setLoading(false);
     }

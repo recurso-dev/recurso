@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/httpError";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -102,10 +103,7 @@ const CreateCreditNote = () => {
       navigate("/credit-notes");
     },
     onError: (err) => {
-      console.error(err);
-      setError(
-        err?.response?.data?.error?.message || "Failed to create credit note"
-      );
+      setError(errorMessage(err, "Failed to create credit note"));
     },
   });
   const loading = createMutation.isPending;

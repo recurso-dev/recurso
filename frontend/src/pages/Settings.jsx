@@ -79,8 +79,7 @@ export default function Settings() {
       toast.success(`Business country set to ${COUNTRY_NAME[code] || code}.`);
       queryClient.invalidateQueries({ queryKey: ["entities"] });
     },
-    onError: (error) => {
-      console.error("Failed to update business country:", error);
+    onError: () => {
       toast.error("Failed to update business country.");
     },
   });

@@ -1,13 +1,47 @@
-import { NavLink } from "react-router";
-import { Layers, BookOpen, ArrowUpRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, useLocation } from "react-router";
+import { Layers, BookOpen, ArrowUpRight, ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { NAV_GROUPS } from "@/lib/navigation";
 import { DOCS_HOME } from "@/lib/docsLinks";
 
+const COLLAPSED_KEY = "recurso.sidebar.collapsedGroups";
+
+function readCollapsedGroups() {
+  try {
+    const raw = window.localStorage?.getItem(COLLAPSED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function groupContainsPath(group, pathname) {
+  return group.items.some((item) =>
+    item.end
+      ? pathname === item.to
+      : pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to + "/"))
+  );
+}
+
 function SidebarItem({ to, label, icon: Icon, end, onNavigate }) {
+  const linkRef = useRef(null);
+  const { pathname } = useLocation();
+  const matches = end
+    ? pathname === to
+    : pathname === to || (to !== "/" && pathname.startsWith(to + "/"));
+
+  useEffect(() => {
+    if (matches && typeof linkRef.current?.scrollIntoView === "function") {
+      linkRef.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [matches]);
+
   return (
     <NavLink
+      ref={linkRef}
       to={to}
       end={end}
       onClick={onNavigate}
@@ -52,25 +86,64 @@ function SidebarItem({ to, label, icon: Icon, end, onNavigate }) {
 /**
  * NavList — the grouped destination list, shared verbatim between the
  * desktop sidebar and the mobile drawer so the two can never diverge.
+ * Groups are collapsible (persisted in localStorage); the group containing the
+ * active route always stays open so navigation never hides where you are.
  * `onNavigate` lets the drawer close itself when a destination is chosen.
  */
 export function NavList({ onNavigate }) {
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useState(readCollapsedGroups);
+
+  const toggleGroup = (label) => {
+    setCollapsed((prev) => {
+      const next = prev.includes(label)
+        ? prev.filter((g) => g !== label)
+        : [...prev, label];
+      try {
+        window.localStorage?.setItem(COLLAPSED_KEY, JSON.stringify(next));
+      } catch {
+        /* storage unavailable — session-only toggle */
+      }
+      return next;
+    });
+  };
+
   return (
     <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 py-4">
-      {NAV_GROUPS.map((group, i) => (
-        <div key={group.label || i} className="mb-5 last:mb-0">
-          {group.label && (
-            <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {group.label}
-            </p>
-          )}
-          <div className="space-y-0.5">
-            {group.items.map((item) => (
-              <SidebarItem key={item.to} {...item} onNavigate={onNavigate} />
-            ))}
+      {NAV_GROUPS.map((group, i) => {
+        const isCollapsed =
+          Boolean(group.label) &&
+          collapsed.includes(group.label) &&
+          !groupContainsPath(group, pathname);
+        return (
+          <div key={group.label || i} className="mb-5 last:mb-0">
+            {group.label && (
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.label)}
+                aria-expanded={!isCollapsed}
+                className="mb-1.5 flex w-full items-center justify-between rounded px-3 py-0.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>{group.label}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    "h-3 w-3 text-subtle transition-transform duration-fast",
+                    isCollapsed && "-rotate-90"
+                  )}
+                />
+              </button>
+            )}
+            {!isCollapsed && (
+              <div className="space-y-0.5">
+                {group.items.map((item) => (
+                  <SidebarItem key={item.to} {...item} onNavigate={onNavigate} />
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </nav>
   );
 }
