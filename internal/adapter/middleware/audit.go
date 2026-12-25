@@ -27,21 +27,37 @@ import (
 // their own durable records (invoices, events, ledger) and would flood the
 // trail.
 var auditedResources = map[string]bool{
-	"plans":             true,
-	"billable-metrics":  true,
-	"coupons":           true,
-	"webhooks":          true,
-	"wallets":           true,
-	"usage-alerts":      true,
-	"dunning-campaigns": true,
-	"cancel-flows":      true,
-	"settings":          true,
-	"team":              true,
-	"developer":         true,
-	"accounting":        true,
-	"mandates":          true,
-	"quotes":            true,
-	"credit-notes":      true,
+	"plans":                   true,
+	"billable-metrics":        true,
+	"coupons":                 true,
+	"webhooks":                true,
+	"wallets":                 true,
+	"usage-alerts":            true,
+	"dunning-campaigns":       true,
+	"cancel-flows":            true,
+	"settings":                true,
+	"team":                    true,
+	"users":                   true,
+	"sso":                     true,
+	"gateway-connections":     true,
+	"integration-connections": true,
+	"entities":                true,
+	"organizations":           true,
+	"developer":               true,
+	"accounting":              true,
+	"mandates":                true,
+	"quotes":                  true,
+	"credit-notes":            true,
+}
+
+// secretBodyResources are audited for actor/action/status without storing raw
+// request bodies that may carry credentials, tokens, webhook secrets, or SSO
+// certificates.
+var secretBodyResources = map[string]bool{
+	"users":                   true,
+	"sso":                     true,
+	"gateway-connections":     true,
+	"integration-connections": true,
 }
 
 // maxAuditBodyLen caps the captured request payload.
@@ -66,9 +82,12 @@ func Audit(repo port.AuditLogRepository) gin.HandlerFunc {
 			return
 		}
 
-		// Capture the body (bounded) and restore it for the handler.
+		// Capture the body (bounded) and restore it for the handler. Never
+		// persist payloads for credential-bearing resources.
 		var body string
-		if c.Request.Body != nil {
+		if secretBodyResources[entityType] {
+			body = "[redacted]"
+		} else if c.Request.Body != nil {
 			raw, err := io.ReadAll(io.LimitReader(c.Request.Body, maxAuditBodyLen+1))
 			if err == nil {
 				rest, _ := io.ReadAll(c.Request.Body)

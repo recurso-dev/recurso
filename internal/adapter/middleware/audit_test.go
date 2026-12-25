@@ -137,3 +137,38 @@ func TestAuditBodyTruncated(t *testing.T) {
 		t.Fatalf("body len = %d, want truncated with ellipsis", len(entries[0].RequestBody))
 	}
 }
+
+func TestAuditTracksNewConfigResourcesAndRedactsSecrets(t *testing.T) {
+	repo := &fakeAuditRepo{}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("tenant_id", uuid.New()) })
+	r.Use(Audit(repo))
+	h := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) }
+	r.POST("/v1/gateway-connections", h)
+	r.PUT("/v1/users/:id/role", h)
+	r.POST("/v1/entities", h)
+
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/gateway-connections", strings.NewReader(`{"api_key":"sk_live_secret"}`)))
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("PUT", "/v1/users/u1/role", strings.NewReader(`{"role":"admin"}`)))
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/entities", strings.NewReader(`{"name":"US Sub"}`)))
+
+	entries := repo.wait(t, 3)
+	if len(entries) != 3 {
+		t.Fatalf("audit entries = %d, want 3", len(entries))
+	}
+	for _, e := range entries {
+		switch e.EntityType {
+		case "gateway-connections", "users":
+			if e.RequestBody != "[redacted]" {
+				t.Errorf("%s body = %q, want [redacted]", e.EntityType, e.RequestBody)
+			}
+		case "entities":
+			if !strings.Contains(e.RequestBody, "US Sub") {
+				t.Errorf("entities body = %q, want name preserved", e.RequestBody)
+			}
+		default:
+			t.Errorf("unexpected entity_type %q", e.EntityType)
+		}
+	}
+}
