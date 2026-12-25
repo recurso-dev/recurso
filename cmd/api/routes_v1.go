@@ -340,7 +340,7 @@ func registerV1Routes(r *gin.Engine, h *v1Handlers) {
 		v1.POST("/quotes/:id/decline", h.quoteHandler.DeclineQuote)
 		v1.POST("/quotes/:id/convert", h.quoteHandler.ConvertToInvoice)
 
-		// Invoice disputes (Track 2) — admin API only; no dashboard UI yet.
+		// Invoice disputes (Track 2).
 		v1.GET("/disputes", h.disputeHandler.ListDisputes)
 		v1.GET("/disputes/:id", h.disputeHandler.GetDispute)
 		v1.POST("/disputes/:id/resolve", h.disputeHandler.ResolveDispute)

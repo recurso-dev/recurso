@@ -84,8 +84,7 @@ func ExtractFeatures(ctx context.Context, customer *domain.Customer, invoices []
 
 	for _, inv := range invoices {
 		if time.Since(inv.CreatedAt) < 90*24*time.Hour {
-			if inv.Status == domain.InvoiceStatusVoid ||
-				inv.Status == domain.InvoiceStatusPastDue ||
+			if inv.Status == domain.InvoiceStatusPastDue ||
 				inv.Status == domain.InvoiceStatusUncollectible {
 				failedCount++
 			}

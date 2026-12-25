@@ -9,5 +9,6 @@ data:
   COMPANY_COUNTRY: "IN"
   COMPANY_STATE: "TN"
   DUNNING_STRATEGY: "thompson_sampling"
+  REQUIRE_REDIS: "true"
   PDF_COMPANY_NAME: "Recurso Inc."
   PDF_COMPANY_ADDRESS: "123 Business Street, City, State - 000000"
