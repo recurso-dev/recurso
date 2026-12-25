@@ -34,7 +34,7 @@ const renderLogin = () =>
 
 const signIn = () => {
   fireEvent.change(screen.getByPlaceholderText("you@company.com"), { target: { value: "a@b.com" } });
-  fireEvent.change(screen.getByPlaceholderText("••••••••"), { target: { value: "pw" } });
+  fireEvent.change(screen.getByPlaceholderText("Enter your password"), { target: { value: "pw" } });
   fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
 };
 
@@ -46,7 +46,7 @@ describe("Login page", () => {
     expect(screen.getByText("Log in to Recurso")).toBeInTheDocument();
     const email = screen.getByPlaceholderText("you@company.com");
     expect(email).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("••••••••")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Enter your password")).toBeInTheDocument();
     // The email field is focused on load — type without clicking first.
     expect(email).toHaveFocus();
   });

@@ -55,6 +55,14 @@ describe("AuthProvider", () => {
     expect(endpoints.authMe).toHaveBeenCalledTimes(1);
   });
 
+  it("fails fast without retrying when the API is unreachable or CORS-blocked", async () => {
+    endpoints.authMe.mockRejectedValue(new Error("Network Error"));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(endpoints.authMe).toHaveBeenCalledTimes(1);
+  });
+
   it("retries a transient (non-401) failure before giving up", async () => {
     vi.useFakeTimers();
     endpoints.authMe

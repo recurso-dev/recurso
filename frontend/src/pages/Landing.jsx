@@ -34,7 +34,7 @@ const PROOF = [
   {
     icon: Landmark,
     title: "Tax & revenue recognition",
-    body: "GST, VAT, and US nexus, with cash or accrual (ASC 606) recognition — built in, not bolted on.",
+    body: "GST, VAT, and US nexus with cash or accrual (ASC 606) recognition — built in.",
   },
 ];
 
@@ -76,37 +76,37 @@ export default function Landing() {
 
       {/* Hero */}
       <main className="flex-1">
-        <section className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-28">
+        <section className="mx-auto w-full max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-16 sm:pb-12">
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-xs font-semibold uppercase tracking-wider text-success">
               Accounting-first subscription billing
             </p>
-            <h1 className="mt-4 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
+            <h1 className="mt-3 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
               Billing your accountant can trust.
             </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-muted-foreground">
+            <p className="mx-auto mt-4 max-w-2xl text-pretty text-lg text-muted-foreground">
               Recurso runs subscriptions, payments, tax, and revenue recognition on a real
               double-entry ledger — so every number is explainable, every event is
               reversible, and the books always reconcile.
             </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button size="lg" asChild>
+            <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+              <Button size="lg" className="w-full sm:w-auto" asChild>
                 <Link to="/register">
                   Create your workspace
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
-              <Button size="lg" variant="outline" asChild>
+              <Button size="lg" variant="outline" className="w-full sm:w-auto" asChild>
                 <Link to="/login">Log in</Link>
               </Button>
             </div>
-            <p className="mt-4 text-sm text-muted-foreground">
+            <p className="mt-3.5 text-sm text-muted-foreground">
               Set up in minutes — connect Stripe, Razorpay, ACH, or GoCardless.
             </p>
           </div>
 
-          {/* Capability strip */}
-          <ul className="mx-auto mt-14 flex max-w-4xl flex-wrap items-center justify-center gap-x-3 gap-y-2">
+          {/* Capability strip — balanced rows without an orphaned final pill */}
+          <ul className="mx-auto mt-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-2.5 gap-y-2">
             {CAPABILITIES.map((c) => (
               <li
                 key={c}
@@ -119,7 +119,7 @@ export default function Landing() {
         </section>
 
         {/* Proof */}
-        <section className="mx-auto w-full max-w-6xl px-4 pb-24 sm:px-6">
+        <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {PROOF.map(({ icon: Icon, title, body }) => (
               <Card key={title}>
@@ -166,9 +166,6 @@ export default function Landing() {
               Documentation
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
-            <Link to="/login" className="transition-colors hover:text-foreground">
-              Log in
-            </Link>
           </div>
         </div>
       </footer>
