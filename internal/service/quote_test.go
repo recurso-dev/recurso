@@ -173,6 +173,79 @@ func TestQuoteConvertToInvoice_CarriesMoneyFields(t *testing.T) {
 	}
 }
 
+// TestQuoteConvertToInvoice_CarriesDiscountLine verifies that a quote discount
+// becomes an explicit negative invoice line so the itemized lines reconcile
+// with Total - TaxAmount.
+func TestQuoteConvertToInvoice_CarriesDiscountLine(t *testing.T) {
+	quote := &domain.Quote{
+		ID:          uuid.New(),
+		TenantID:    uuid.New(),
+		CustomerID:  uuid.New(),
+		QuoteNumber: "Q-DISC",
+		Status:      domain.QuoteStatusAccepted,
+		LineItems: []domain.LineItem{
+			{Description: "Onboarding", Quantity: 1, UnitPrice: 100000, Amount: 100000},
+		},
+		Subtotal:       100000,
+		DiscountAmount: 20000,
+		TaxAmount:      10000,
+		Total:          90000,
+		Currency:       "USD",
+	}
+	qr := &qtMockQuoteRepo{quote: quote}
+	ir := &qtMockInvoiceRepo{}
+	svc := NewQuoteService(qr, ir)
+
+	inv, err := svc.ConvertToInvoice(context.Background(), quote.ID, quote.TenantID)
+	if err != nil {
+		t.Fatalf("ConvertToInvoice: %v", err)
+	}
+	if len(inv.LineItems) != 2 {
+		t.Fatalf("line items = %d, want 2 (item + discount)", len(inv.LineItems))
+	}
+	var sum int64
+	for _, li := range inv.LineItems {
+		sum += li.Amount
+	}
+	if want := inv.Total - inv.TaxAmount; sum != want {
+		t.Fatalf("sum(lines) = %d, want Total - TaxAmount = %d", sum, want)
+	}
+	if inv.LineItems[1].Description != "Discount" || inv.LineItems[1].Amount != -20000 {
+		t.Fatalf("discount line = %+v, want Discount -20000", inv.LineItems[1])
+	}
+}
+
+// TestQuoteConvertToInvoice_ZeroTotalSettlesImmediately ensures a 100%
+// discounted quote does not create an open $0 invoice that dunning chases.
+func TestQuoteConvertToInvoice_ZeroTotalSettlesImmediately(t *testing.T) {
+	quote := &domain.Quote{
+		ID:          uuid.New(),
+		TenantID:    uuid.New(),
+		CustomerID:  uuid.New(),
+		QuoteNumber: "Q-FREE",
+		Status:      domain.QuoteStatusAccepted,
+		LineItems: []domain.LineItem{
+			{Description: "Pilot", Quantity: 1, UnitPrice: 50000, Amount: 50000},
+		},
+		Subtotal:       50000,
+		DiscountAmount: 50000,
+		TaxAmount:      0,
+		Total:          0,
+		Currency:       "USD",
+	}
+	qr := &qtMockQuoteRepo{quote: quote}
+	ir := &qtMockInvoiceRepo{}
+	svc := NewQuoteService(qr, ir)
+
+	inv, err := svc.ConvertToInvoice(context.Background(), quote.ID, quote.TenantID)
+	if err != nil {
+		t.Fatalf("ConvertToInvoice: %v", err)
+	}
+	if inv.Status != domain.InvoiceStatusPaid {
+		t.Fatalf("zero-total invoice status = %s, want paid", inv.Status)
+	}
+}
+
 // TestQuote_TenantIsolation proves ENG-160: none of the quote read/mutate paths
 // touch a quote belonging to another tenant. A wrong tenant_id resolves to
 // "not found" (sql.ErrNoRows) at every entry point, and no invoice/delete/update
