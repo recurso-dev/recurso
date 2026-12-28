@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,7 +16,8 @@ import (
 )
 
 // DefaultECBRatesURL serves the European Central Bank reference rates in the
-// Frankfurter v1 response shape and needs no API key.
+// Frankfurter v1 response shape and needs no API key. Any host with the same
+// shape works, for example https://api.frankfurter.dev/v1.
 const DefaultECBRatesURL = "https://allratestoday.com/api/compat/frankfurter"
 
 // ECBRatesProvider fetches the European Central Bank reference rates (about 30
@@ -30,9 +33,14 @@ type ECBRatesProvider struct {
 	cacheTTL  time.Duration
 }
 
-func NewECBRatesProvider() *ECBRatesProvider {
+// NewECBRatesProvider uses DefaultECBRatesURL when baseURL is empty.
+func NewECBRatesProvider(baseURL string) *ECBRatesProvider {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if baseURL == "" {
+		baseURL = DefaultECBRatesURL
+	}
 	return &ECBRatesProvider{
-		baseURL:  DefaultECBRatesURL,
+		baseURL:  baseURL,
 		client:   &http.Client{Timeout: 10 * time.Second},
 		rates:    make(map[string]float64),
 		cacheTTL: 1 * time.Hour,
@@ -77,17 +85,30 @@ func (p *ECBRatesProvider) fetchRates(ctx context.Context) error {
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return fmt.Errorf("failed to parse ECB rates response: %w", err)
 	}
-	if parsed.Base != "USD" || len(parsed.Rates) == 0 {
-		return fmt.Errorf("unexpected ECB rates response (base %q, %d rates)", parsed.Base, len(parsed.Rates))
+	rates := usableRates(parsed.Rates)
+	if parsed.Base != "USD" || len(rates) == 0 {
+		return fmt.Errorf("unexpected ECB rates response (base %q, %d usable of %d rates)", parsed.Base, len(rates), len(parsed.Rates))
 	}
+	rates["USD"] = 1.0
 
 	p.mu.Lock()
-	p.rates = parsed.Rates
-	p.rates["USD"] = 1.0
+	p.rates = rates
 	p.fetchedAt = time.Now()
 	p.mu.Unlock()
 
 	return nil
+}
+
+// usableRates drops zero, negative and non-finite entries, so a bad upstream
+// value makes that currency unsupported instead of corrupting amounts.
+func usableRates(in map[string]float64) map[string]float64 {
+	out := make(map[string]float64, len(in)+1)
+	for currency, rate := range in {
+		if rate > 0 && !math.IsInf(rate, 0) {
+			out[currency] = rate
+		}
+	}
+	return out
 }
 
 // RateMetadata reports rate provenance. AsOf is zero until the first

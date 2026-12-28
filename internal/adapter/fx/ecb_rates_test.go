@@ -22,8 +22,7 @@ func newTestECBProvider(t *testing.T, status int, body string) (*ECBRatesProvide
 	}))
 	t.Cleanup(srv.Close)
 
-	p := NewECBRatesProvider()
-	p.baseURL = srv.URL
+	p := NewECBRatesProvider(srv.URL + "/")
 	return p, calls
 }
 
@@ -72,5 +71,46 @@ func TestECBRates_RejectsEmptyRates(t *testing.T) {
 
 	if _, err := p.GetRate(context.Background(), "USD", "EUR"); err == nil {
 		t.Fatal("expected an error for an empty rates table")
+	}
+}
+
+func TestECBRates_SkipsUnusableRates(t *testing.T) {
+	p, _ := newTestECBProvider(t, http.StatusOK, `{"base":"USD","rates":{"EUR":0.92,"INR":0,"GBP":-0.7}}`)
+	ctx := context.Background()
+
+	if rate, err := p.GetRate(ctx, "USD", "EUR"); err != nil || rate != 0.92 {
+		t.Fatalf("USD->EUR = %v, %v; want 0.92", rate, err)
+	}
+	for _, currency := range []string{"INR", "GBP"} {
+		if _, err := p.GetRate(ctx, "USD", currency); err == nil {
+			t.Errorf("USD->%s: expected an error for an unusable rate", currency)
+		}
+		if _, err := p.GetRate(ctx, currency, "USD"); err == nil {
+			t.Errorf("%s->USD: expected an error for an unusable rate", currency)
+		}
+	}
+}
+
+func TestECBRates_RejectsTableWithoutUsableRates(t *testing.T) {
+	p, _ := newTestECBProvider(t, http.StatusOK, `{"base":"USD","rates":{"EUR":0,"INR":-1}}`)
+
+	if _, err := p.GetRate(context.Background(), "USD", "EUR"); err == nil {
+		t.Fatal("expected an error when no rate is usable")
+	}
+	if !p.RateMetadata().AsOf.IsZero() {
+		t.Fatal("AsOf should stay zero when the table is rejected")
+	}
+}
+
+func TestUsableRates_DropsNonFinite(t *testing.T) {
+	got := usableRates(map[string]float64{"EUR": 0.92, "A": math.NaN(), "B": math.Inf(1), "C": math.Inf(-1)})
+	if len(got) != 1 || got["EUR"] != 0.92 {
+		t.Fatalf("usableRates = %v; want only EUR", got)
+	}
+}
+
+func TestNewECBRatesProvider_DefaultURL(t *testing.T) {
+	if p := NewECBRatesProvider(" "); p.baseURL != DefaultECBRatesURL {
+		t.Fatalf("baseURL = %q; want the default", p.baseURL)
 	}
 }

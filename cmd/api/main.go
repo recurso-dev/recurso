@@ -366,7 +366,7 @@ func main() {
 		fxFallback = fx.NewStaticRatesProvider()
 		log.Println("Using OpenExchangeRates FX provider (static rates fallback)")
 	} else if strings.EqualFold(os.Getenv("FX_PROVIDER"), "allratestoday") {
-		fxProvider = fx.NewECBRatesProvider()
+		fxProvider = fx.NewECBRatesProvider(os.Getenv("FX_ECB_RATES_URL"))
 		fxFallback = fx.NewStaticRatesProvider()
 		log.Println("Using ECB reference rates FX provider (static rates fallback)")
 	} else {
