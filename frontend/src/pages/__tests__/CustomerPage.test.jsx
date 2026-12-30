@@ -201,6 +201,32 @@ describe("CustomerPage", () => {
     expect(screen.queryByLabelText("Needs attention")).not.toBeInTheDocument();
   });
 
+  it("shows loading skeletons instead of empty states while related invoices load", async () => {
+    let resolveInvoices;
+    endpoints.getInvoices.mockReturnValue(new Promise((r) => { resolveInvoices = r; }));
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Acme Inc" })).toBeInTheDocument()
+    );
+    expect(screen.queryByText("No invoices for this customer.")).not.toBeInTheDocument();
+    resolveInvoices({
+      data: {
+        data: [
+          {
+            id: "inv_late",
+            invoice_number: "INV-LATE",
+            status: "paid",
+            total: 29900,
+            currency: "USD",
+            created_at: "2026-08-01T00:00:00Z",
+          },
+        ],
+        pagination: { page: 1, per_page: 5, total: 1 },
+      },
+    });
+    await waitFor(() => expect(screen.getByText("INV-LATE")).toBeInTheDocument());
+  });
+
   it("shows a not-found state on 404", async () => {
     endpoints.getCustomer.mockRejectedValue({ response: { status: 404 } });
     renderPage("cus_missing");

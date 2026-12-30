@@ -55,6 +55,13 @@ func TestListEventsObjectFilter(t *testing.T) {
 	if got := do("?object_id=" + objectID.String()).Code; got != http.StatusOK {
 		t.Fatalf("object-scoped list: got %d want 200", got)
 	}
+	empty := do("?object_id=" + uuid.New().String())
+	if empty.Code != http.StatusOK {
+		t.Fatalf("empty object-scoped list: got %d want 200", empty.Code)
+	}
+	if got := empty.Body.String(); got != `{"data":[]}` {
+		t.Fatalf("empty object-scoped body: got %s want {\"data\":[]}", got)
+	}
 	if got := do("?object_id=nope").Code; got != http.StatusBadRequest {
 		t.Fatalf("bad object_id: got %d want 400", got)
 	}

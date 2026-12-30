@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -22,9 +22,9 @@ const balanced = {
   reporting_currency: "USD",
   total_debits: 1000000,
   total_credits: 1000000,
-  accounts: [
-    { code: 1000, name: "Cash", debit: 1000000, credit: 0, balance: 1000000 },
-    { code: 4000, name: "Revenue", debit: 0, credit: 1000000, balance: -1000000 },
+  lines: [
+    { account_id: "a1", code: 1000, name: "Cash", type: "asset", debits: 1000000, credits: 0, balance: 1000000 },
+    { account_id: "a2", code: 4000, name: "Revenue", type: "revenue", debits: 0, credits: 1000000, balance: -1000000 },
   ],
 };
 
@@ -44,6 +44,8 @@ describe("TrialBalance page", () => {
     expect(screen.getByText("Total debits")).toBeInTheDocument();
     expect(screen.getByText("Total credits")).toBeInTheDocument();
     expect(screen.getByText("Balanced")).toBeInTheDocument();
+    const totalsRow = screen.getByText("Totals").closest("tr");
+    expect(within(totalsRow).getByText("$0.00")).toBeInTheDocument();
   });
 
   it("flags an out-of-balance trial balance", async () => {

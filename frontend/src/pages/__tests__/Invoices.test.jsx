@@ -171,6 +171,27 @@ describe('Invoices Page', () => {
         expect(screen.queryByText('INV-003')).not.toBeInTheDocument(); // void
     });
 
+    it('filters by uncollectible status chip', async () => {
+        endpoints.getInvoices.mockResolvedValue({
+            data: {
+                data: [
+                    ...mockInvoices,
+                    {
+                        id: 'inv-4', invoice_number: 'INV-004', customer_id: 'cust-99999999-wxyz',
+                        total: 29900, currency: 'USD', status: 'uncollectible', created_at: '2026-04-01T00:00:00Z'
+                    },
+                ],
+            },
+        });
+
+        render(<Invoices />, { wrapper });
+        await waitFor(() => expect(screen.getByText('INV-004')).toBeInTheDocument());
+
+        await userEvent.click(screen.getByRole('button', { name: 'Uncollectible' }));
+        expect(screen.getByText('INV-004')).toBeInTheDocument();
+        expect(screen.queryByText('INV-001')).not.toBeInTheDocument();
+    });
+
     it('offers a CSV export action', async () => {
         endpoints.getInvoices.mockResolvedValue({ data: { data: mockInvoices } });
 

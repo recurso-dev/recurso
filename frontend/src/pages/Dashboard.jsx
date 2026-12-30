@@ -270,13 +270,20 @@ export default function Dashboard() {
   }, [invoices]);
 
   // One currency at a time: axes can't honestly hold ₹ and $ together, and a
-  // large series flattens the others into noise. Default to the dominant one.
+  // large series flattens the others into noise. Prefer the reporting currency
+  // (mrrCurrency) when it has data so raw minor-unit magnitude (e.g. INR paise
+  // vs USD cents) doesn't hijack the default chart view.
   const [revenueCur, setRevenueCur] = useState(null);
   useEffect(() => {
     if (revenueCurrencies.length > 0 && !revenueCurrencies.includes(revenueCur)) {
-      setRevenueCur(revenueCurrencies[0]);
+      const preferred = (mrrCurrency || "").toUpperCase();
+      setRevenueCur(
+        preferred && revenueCurrencies.includes(preferred)
+          ? preferred
+          : revenueCurrencies[0]
+      );
     }
-  }, [revenueCurrencies, revenueCur]);
+  }, [revenueCurrencies, revenueCur, mrrCurrency]);
 
   const recentInvoices = useMemo(
     () =>
@@ -780,8 +787,8 @@ export default function Dashboard() {
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="pl-6">Customer</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="pr-6 text-right">Status</TableHead>
+                    <TableHead className="pr-6 text-right sm:pr-4">Amount</TableHead>
+                    <TableHead className="hidden pr-6 text-right sm:table-cell">Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -807,10 +814,13 @@ export default function Dashboard() {
                           </div>
                         </Link>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="pr-6 text-right tabular-nums sm:pr-4">
                         <Money amountMinor={inv.total} currency={inv.currency} />
+                        <div className="mt-1 flex justify-end sm:hidden">
+                          <StatusBadge status={inv.status || "unknown"} />
+                        </div>
                       </TableCell>
-                      <TableCell className="pr-6 text-right">
+                      <TableCell className="hidden pr-6 text-right sm:table-cell">
                         <StatusBadge status={inv.status || "unknown"} />
                       </TableCell>
                     </TableRow>

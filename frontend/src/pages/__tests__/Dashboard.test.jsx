@@ -254,7 +254,27 @@ describe('Dashboard (redesign)', () => {
         expect(
           screen.getByText((_, el) => el?.classList?.contains("money") && el.textContent === "$250.00")
         ).toBeInTheDocument();
-        expect(screen.getByText('Paid')).toBeInTheDocument();
+        // Rendered in both the desktop Status column (hidden sm:table-cell) and
+        // the mobile inline slot under Amount (sm:hidden); jsdom ignores CSS media queries.
+        expect(screen.getAllByText('Paid').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('defaults revenue-over-time chart to the reporting currency over larger raw minor units', async () => {
+        const now = new Date().toISOString();
+        endpoints.getMRR.mockResolvedValue({ data: { mrr: 50000, reporting_currency: 'USD' } });
+        endpoints.getInvoices.mockResolvedValue({
+            data: {
+                data: [
+                    { id: 'inv_inr', total: 9000000, status: 'paid', currency: 'INR', customer_id: 'c1', created_at: now },
+                    { id: 'inv_usd', total: 29900, status: 'paid', currency: 'USD', customer_id: 'c2', created_at: now },
+                ],
+            },
+        });
+        renderDashboard();
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true')
+        );
+        expect(screen.getByRole('button', { name: 'INR' })).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('renders the activity feed with links to each event object', async () => {
