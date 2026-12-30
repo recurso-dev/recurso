@@ -96,4 +96,20 @@ func TestInvoiceUpdate_PreservesAmountPaid_Postgres(t *testing.T) {
 	if retryCount != 1 {
 		t.Fatalf("retry_count = %d after a wrong-tenant Update, want 1 (tenant_id guard must scope the write)", retryCount)
 	}
+
+	// Empty EInvoiceStatus must preserve the existing enum value instead of
+	// crashing with invalid input value for enum e_invoice_status: "".
+	inv.TenantID = tenantID
+	inv.EInvoiceStatus = ""
+	if err := repo.Update(ctx, inv); err != nil {
+		t.Fatalf("Update (empty e_invoice_status): %v", err)
+	}
+	var eInvStatus string
+	if err := conn.QueryRowContext(ctx,
+		`SELECT e_invoice_status FROM invoices WHERE id = $1`, invoiceID).Scan(&eInvStatus); err != nil {
+		t.Fatalf("read e_invoice_status: %v", err)
+	}
+	if eInvStatus != "PENDING" {
+		t.Fatalf("e_invoice_status = %q after Update with empty string, want PENDING", eInvStatus)
+	}
 }
