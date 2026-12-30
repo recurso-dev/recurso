@@ -25,6 +25,10 @@ frontend/dist/
 .env.local
 .env.production
 
+# Local database backups / dumps (never commit production data)
+backups/
+*.dump
+
 # Docker volumes
 postgres_data/
 tigerbeetle_data/

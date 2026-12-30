@@ -52,5 +52,5 @@ pg_restore \
 
 echo "==> Restore complete."
 echo "==> NEXT: verify ledger integrity before trusting this database:"
-echo "      TEST_DATABASE_URL=\"$TARGET_DATABASE_URL\" go test ./internal/service/ -run TestLedgerInvariants"
+echo "      TEST_DATABASE_URL=\"$SAFE_TARGET\" go test ./internal/service/ -run TestLedgerInvariants"
 echo "    and/or hit GET /finance/reconciliation and confirm zero discrepancy."
