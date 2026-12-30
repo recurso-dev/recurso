@@ -2179,6 +2179,112 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /v1/invoices/manual:
+    post:
+      operationId: createManualInvoice
+      tags: [Invoices]
+      summary: Create an invoice from explicit line items
+      description: >-
+        Creates a one-off invoice whose lines, issuing legal entity and dates
+        you supply — for loading already-priced receivables (a billing-run
+        export). Line amounts are signed minor units: a negative line (waiver,
+        discount) reduces the total, and the net total must not be negative
+        (issue a credit note instead). No tax is applied in v1. Future
+        `invoice_date` values (more than 24h ahead of UTC now) are rejected.
+        The invoice gets the next gapless number in the issuing entity's series
+        and posts its AR → Revenue ledger leg like any other invoice. A
+        fully-waived (net 0) invoice is recorded as paid. Imported invoices are
+        owned by manual collection: the dunning scheduler never emails or
+        retries them. Send `external_ref` to make the call idempotent —
+        replaying a key returns the original invoice (200, `replayed: true`)
+        instead of a duplicate — but only when the content matches (same
+        customer, entity, currency, total and line amounts); a key reused with
+        different content is a 409 so a changed source is never silently
+        dropped. Owner/admin role required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id, currency, line_items]
+              properties:
+                customer_id: { type: string, format: uuid }
+                entity_id:
+                  type: string
+                  format: uuid
+                  description: Issuing legal entity. Omit for the tenant's primary entity.
+                currency:
+                  type: string
+                  description: ISO 4217 code, e.g. USD.
+                invoice_date:
+                  type: string
+                  description: Issue date, `YYYY-MM-DD` or RFC 3339. Defaults to now; must not be in the future.
+                due_date:
+                  type: string
+                  description: >-
+                    `YYYY-MM-DD` or RFC 3339. Wins over `payment_terms`; must not
+                    be before `invoice_date`.
+                payment_terms:
+                  type: string
+                  description: net0, net15, net30, net60… Defaults to net30.
+                external_ref:
+                  type: string
+                  maxLength: 200
+                  description: Idempotency key, unique per tenant.
+                line_items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [description, amount]
+                    properties:
+                      description: { type: string, maxLength: 500 }
+                      quantity:
+                        type: integer
+                        minimum: 0
+                        description: Defaults to 1.
+                      unit_amount:
+                        type: integer
+                        format: int64
+                        description: >-
+                          Minor units. Omit to use amount ÷ quantity; when sent,
+                          quantity × unit_amount must equal amount.
+                      amount:
+                        type: integer
+                        format: int64
+                        description: Line total in minor units; negative for a waiver or discount.
+      responses:
+        '201':
+          description: Invoice created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+                  replayed: { type: boolean, example: false }
+        '200':
+          description: The `external_ref` was already used; the original invoice is returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+                  replayed: { type: boolean, example: true }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /v1/invoices/{id}:
     get:
       operationId: getInvoice

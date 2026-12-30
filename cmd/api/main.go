@@ -1473,6 +1473,14 @@ func main() {
 	quoteService.SetTxManager(txManager)        // atomic create-then-claim (non-deferrable quotes.invoice_id FK)
 	quoteHandler := handler.NewQuoteHandler(quoteService)
 
+	// Manual invoices: explicit line items, chosen issuing entity and dates.
+	// Needs the concrete invoice repo (tx-scoped insert + external_ref), exactly
+	// like the quote conversion path above.
+	manualInvoiceService := service.NewManualInvoiceService(
+		invoiceRepo.(*db.InvoiceRepository), customerRepo, db.NewEntityRepository(database), txManager)
+	manualInvoiceService.SetLedgerPoster(ledgerService) // post the invoice's AR→Revenue leg
+	manualInvoiceHandler := handler.NewManualInvoiceHandler(manualInvoiceService)
+
 	// GST & PDF (P30)
 	pdfService := service.NewInvoicePDFService(
 		getEnvDefault("PDF_COMPANY_NAME", "Your Company Name"),
@@ -1819,6 +1827,7 @@ func main() {
 		offlinePaymentHandler:   offlinePaymentHandler,
 		orgHandler:              orgHandler,
 		pdfHandler:              pdfHandler,
+		manualInvoiceHandler:    manualInvoiceHandler,
 		quoteHandler:            quoteHandler,
 		rdb:                     rdb,
 		reconciliationHandler:   reconciliationHandler,
