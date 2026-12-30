@@ -24,6 +24,7 @@ const STATUS_FILTERS = [
   { key: "paid", label: "Paid" },
   { key: "open", label: "Open" },
   { key: "past_due", label: "Past due" },
+  { key: "uncollectible", label: "Uncollectible" },
   { key: "void", label: "Void" },
   { key: "draft", label: "Draft" },
 ];

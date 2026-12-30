@@ -24,6 +24,7 @@ import { AuditTrail } from "@/components/patterns/AuditTrail";
 import { ObjectTimeline } from "@/components/patterns/ObjectTimeline";
 import { FinancialSummary } from "@/components/patterns/FinancialSummary";
 import { AttentionBanner } from "@/components/patterns/AttentionBanner";
+import { Skeleton } from "@/components/patterns/LoadingSkeleton";
 import { Button } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -59,14 +60,22 @@ export default function CustomerPage() {
     { enabled: Boolean(id) }
   );
 
-  const { data: subscriptions = [] } = useQuery({
+  const {
+    data: subscriptions = [],
+    isLoading: subscriptionsLoading,
+    isError: subscriptionsError,
+  } = useQuery({
     queryKey: ["subscriptions", { customer_id: id }],
     queryFn: async () =>
       (await endpoints.getSubscriptions({ customer_id: id, limit: 50 })).data.data || [],
     enabled: Boolean(id),
   });
 
-  const { data: invoicesPage } = useQuery({
+  const {
+    data: invoicesPage,
+    isLoading: invoicesLoading,
+    isError: invoicesError,
+  } = useQuery({
     queryKey: ["invoices", { customer_id: id }],
     queryFn: async () =>
       (await endpoints.getInvoices({ customer_id: id, per_page: 5 })).data,
@@ -246,7 +255,14 @@ export default function CustomerPage() {
           title={`Subscriptions${subscriptions.length ? ` (${subscriptions.length})` : ""}`}
           flush
         >
-          {subscriptions.length === 0 ? (
+          {subscriptionsLoading ? (
+            <div className="space-y-2.5 p-4" aria-busy="true">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-3/4" />
+            </div>
+          ) : subscriptionsError ? (
+            <RelatedEmpty>Couldn&apos;t load subscriptions for this customer.</RelatedEmpty>
+          ) : subscriptions.length === 0 ? (
             <RelatedEmpty>No subscriptions for this customer.</RelatedEmpty>
           ) : (
             <div className="divide-y divide-border">
@@ -281,7 +297,15 @@ export default function CustomerPage() {
             ) : null
           }
         >
-          {invoices.length === 0 ? (
+          {invoicesLoading ? (
+            <div className="space-y-2.5 p-4" aria-busy="true">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-5/6" />
+              <Skeleton className="h-5 w-2/3" />
+            </div>
+          ) : invoicesError ? (
+            <RelatedEmpty>Couldn&apos;t load invoices for this customer.</RelatedEmpty>
+          ) : invoices.length === 0 ? (
             <RelatedEmpty>No invoices for this customer.</RelatedEmpty>
           ) : (
             <div className="divide-y divide-border">

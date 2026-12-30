@@ -245,7 +245,7 @@ export default function TrialBalance() {
                         <TableCell
                           className={`text-right font-mono text-sm tabular-nums ${tb.balanced ? "text-success" : "text-destructive"}`}
                         >
-                          {tb.balanced ? "0" : money(tb.total_debits - tb.total_credits)}
+                          {tb.balanced ? money(0) : money(tb.total_debits - tb.total_credits)}
                         </TableCell>
                       </TableRow>
                     </TableBody>

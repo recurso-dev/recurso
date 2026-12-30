@@ -210,7 +210,7 @@ func (h *WebhookManagementHandler) ListEvents(c *gin.Context) {
 		return
 	}
 
-	var response []EventResponse
+	response := make([]EventResponse, 0, len(events))
 	for _, e := range events {
 		response = append(response, toEventResponse(e))
 	}
