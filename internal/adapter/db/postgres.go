@@ -12,11 +12,17 @@ import (
 )
 
 // defaultSlowQueryThreshold is used when SLOW_QUERY_THRESHOLD_MS is unset.
-const defaultSlowQueryThreshold = 250 * time.Millisecond
+const (
+	defaultSlowQueryThreshold = 250 * time.Millisecond
+	defaultMaxOpenConns       = 25
+	defaultMaxIdleConns       = 5
+)
 
 // NewConnection establishes a connection pool to Postgres. Statements slower
 // than SLOW_QUERY_THRESHOLD_MS (default 250; 0 disables) are logged at WARN
-// with the statement text — see slowlog.go.
+// with the statement text — see slowlog.go. Pool sizes default to 25 open /
+// 5 idle and can be tuned via DB_MAX_OPEN_CONNS / DB_MAX_IDLE_CONNS (e.g. for
+// managed poolers like Supabase Session Pooler).
 func NewConnection(dbURL string) (*sql.DB, error) {
 	return NewConnectionWithSlowLog(dbURL, slowQueryThresholdFromEnv(), nil)
 }
@@ -37,12 +43,35 @@ func NewConnectionWithSlowLog(dbURL string, threshold time.Duration, logger *slo
 		return nil, err
 	}
 
-	// Pool settings
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(5)
+	// Pool settings (configurable for constrained managed poolers like Supabase).
+	maxOpen, maxIdle := poolSizesFromEnv()
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
 	return db, nil
+}
+
+func poolSizesFromEnv() (maxOpen, maxIdle int) {
+	maxOpen = positiveIntEnv("DB_MAX_OPEN_CONNS", defaultMaxOpenConns)
+	maxIdle = positiveIntEnv("DB_MAX_IDLE_CONNS", defaultMaxIdleConns)
+	if maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	return maxOpen, maxIdle
+}
+
+func positiveIntEnv(key string, fallback int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		slog.Warn("invalid "+key+", using default", "value", v, "default", fallback)
+		return fallback
+	}
+	return n
 }
 
 func slowQueryThresholdFromEnv() time.Duration {
