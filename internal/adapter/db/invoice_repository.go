@@ -372,7 +372,9 @@ func (r *InvoiceRepository) Update(ctx context.Context, inv *domain.Invoice) err
 	query := `
 		UPDATE invoices
 		SET status = $1, amount_paid = $2, paid_at = $3, next_retry_at = $4, retry_count = $5,
-		    tds_amount = $6, signed_qr_code = $7, e_invoice_status = $8, irn = $9,
+		    tds_amount = $6, signed_qr_code = $7,
+		    e_invoice_status = COALESCE(NULLIF($8::text, '')::e_invoice_status, e_invoice_status),
+		    irn = $9,
 		    ack_no = $10, ack_date = $11, e_invoice_retry_count = $12,
 		    e_invoice_next_retry_at = $13, e_invoice_error_message = $14,
 		    dunning_action_id = $15, dunning_context_key = $16,
