@@ -36,7 +36,7 @@ jobs:
       # Version pinned: `latest` let a new golangci release turn CI red with
       # no code change. Policy (linters, exclusions) lives in .golangci.yml.
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.13.2
 
