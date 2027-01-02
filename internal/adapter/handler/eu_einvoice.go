@@ -78,6 +78,9 @@ func (h *EUConfigHandler) GetEUConfig(c *gin.Context) {
 // generated EN 16931 document needs — so a tenant can't opt in to a config that
 // would fail on the first invoice.
 func (h *EUConfigHandler) UpdateEUConfig(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")

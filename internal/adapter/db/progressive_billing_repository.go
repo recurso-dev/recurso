@@ -45,6 +45,30 @@ func (r *ProgressiveBillingRepository) GetThreshold(ctx context.Context, subscri
 // progressive_billing_threshold set — the sweep's candidate set. The threshold
 // gate and watermark CAS inside billing decide whether each actually bills, so
 // this query only needs to narrow the scan, not be exact.
+// ListActiveProgressiveSubscriptionTenants returns a subID -> tenantID map for
+// active subscriptions with a progressive_billing_threshold set so background
+// sweeps can bind domain.TenantIDKey before calling tenant-scoped repos.
+func (r *ProgressiveBillingRepository) ListActiveProgressiveSubscriptionTenants(ctx context.Context) (map[uuid.UUID]uuid.UUID, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, tenant_id FROM subscriptions
+		 WHERE progressive_billing_threshold IS NOT NULL AND status = 'active'
+		 ORDER BY id`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list progressive subscriptions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make(map[uuid.UUID]uuid.UUID)
+	for rows.Next() {
+		var id, tenantID uuid.UUID
+		if err := rows.Scan(&id, &tenantID); err != nil {
+			return nil, fmt.Errorf("failed to scan progressive subscription: %w", err)
+		}
+		out[id] = tenantID
+	}
+	return out, rows.Err()
+}
+
 func (r *ProgressiveBillingRepository) ListActiveProgressiveSubscriptionIDs(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id FROM subscriptions

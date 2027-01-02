@@ -306,6 +306,10 @@ func randomPasswordHash() (string, error) {
 	return string(hash), nil
 }
 
+// ErrOAuthMFARequired refuses to open a direct OAuth session for an account
+// that has TOTP MFA enabled, preventing OAuth from bypassing the second factor.
+var ErrOAuthMFARequired = fmt.Errorf("mfa verification required; sign in with email and password")
+
 // LoginWithOAuth implements find-or-create for a verified OAuth identity and
 // opens a normal session (the exact Phase 1 path). Rules:
 //
@@ -329,6 +333,12 @@ func (s *AuthService) LoginWithOAuth(ctx context.Context, provider string, info 
 		if err != nil {
 			return nil, "", fmt.Errorf("oauth identity references missing user: %w", err)
 		}
+		if user.IsLocked(time.Now().UTC()) {
+			return nil, "", domain.ErrAccountLocked
+		}
+		if user.MFAEnabled {
+			return nil, "", ErrOAuthMFARequired
+		}
 		token, err := s.openSession(ctx, user, userAgent)
 		if err != nil {
 			return nil, "", err
@@ -341,8 +351,14 @@ func (s *AuthService) LoginWithOAuth(ctx context.Context, provider string, info 
 		return nil, "", domain.ErrOAuthEmailUnverified
 	}
 
-	// 2. Existing user with this email → link + log in.
+	// 2. Existing user with this email → link + log in (never bypass lockout or MFA).
 	if user, err := s.users.GetByEmail(ctx, email); err == nil {
+		if user.IsLocked(time.Now().UTC()) {
+			return nil, "", domain.ErrAccountLocked
+		}
+		if user.MFAEnabled {
+			return nil, "", ErrOAuthMFARequired
+		}
 		if err := s.linkIdentity(ctx, user.ID, provider, info.ProviderUserID, email); err != nil {
 			return nil, "", err
 		}

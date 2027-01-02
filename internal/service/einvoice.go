@@ -197,13 +197,19 @@ func (s *EInvoiceService) CancelEInvoice(ctx context.Context, invoiceID uuid.UUI
 		return fmt.Errorf("invalid cancel code %d, must be 1-4", cancelCode)
 	}
 
-	// Check 24-hour window
+	// Check 24-hour cancellation window using NIC AckDate when parseable,
+	// falling back to invoice creation time.
+	refTime := invoice.CreatedAt
 	if invoice.AckDate != "" {
-		// AckDate format from NIC: "dd/mm/yyyy hh:mm:ss" or similar
-		// We do a simple time check based on invoice creation
-		if time.Since(invoice.CreatedAt) > 24*time.Hour {
-			return fmt.Errorf("cancellation window (24 hours) has expired")
+		for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "02/01/2006 15:04:05", "02-01-2006 15:04:05"} {
+			if parsed, perr := time.Parse(layout, invoice.AckDate); perr == nil {
+				refTime = parsed
+				break
+			}
 		}
+	}
+	if time.Since(refTime) > 24*time.Hour {
+		return fmt.Errorf("cancellation window (24 hours) has expired")
 	}
 
 	// Call GSP adapter (prefer tenant/entity-scoped cancellation when supported).
@@ -261,8 +267,8 @@ func (s *EInvoiceService) GetEInvoiceStatus(ctx context.Context, invoiceID uuid.
 
 // isEligible checks whether a customer qualifies for e-invoicing.
 func (s *EInvoiceService) isEligible(customer *domain.Customer) bool {
-	// Must be India, B2B (has GSTIN), and tax type business
-	return customer.BillingAddress.Country == "India" &&
+	// Must be India ("IN" / "India" / case-insensitive), B2B (has GSTIN), and business
+	return normalizeCountry(customer.BillingAddress.Country) == "IN" &&
 		domain.PtrToString(customer.GSTIN) != "" &&
 		customer.TaxType == "business"
 }

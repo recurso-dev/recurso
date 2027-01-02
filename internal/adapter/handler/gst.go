@@ -229,6 +229,9 @@ func (h *GSTHandler) GetConfig(c *gin.Context) {
 // UpdateConfig updates GST configuration
 // PUT /settings/gst
 func (h *GSTHandler) UpdateConfig(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")

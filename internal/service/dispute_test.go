@@ -124,14 +124,23 @@ func (m *disputeMockInvoiceRepo) GetByIDPublic(ctx context.Context, id uuid.UUID
 // recordingCustomerRepo records the customer id passed to UpdatePaymentMethod.
 type recordingCustomerRepo struct {
 	port.CustomerRepository
+	tenantID      uuid.UUID
+	gotTenantID   uuid.UUID
 	gotCustomerID uuid.UUID
 	gotBrand      string
 	gotLast4      string
 	calls         int
 }
 
+func (m *recordingCustomerRepo) GetByIDPublic(_ context.Context, customerID uuid.UUID) (*domain.Customer, error) {
+	return &domain.Customer{ID: customerID, TenantID: m.tenantID}, nil
+}
+
 func (m *recordingCustomerRepo) UpdatePaymentMethod(ctx context.Context, customerID uuid.UUID, brand, last4 string, expMonth, expYear int) error {
 	m.calls++
+	if tid, ok := ctx.Value(domain.TenantIDKey).(uuid.UUID); ok {
+		m.gotTenantID = tid
+	}
 	m.gotCustomerID = customerID
 	m.gotBrand = brand
 	m.gotLast4 = last4
@@ -141,7 +150,8 @@ func (m *recordingCustomerRepo) UpdatePaymentMethod(ctx context.Context, custome
 // --- Portal payment-method ---
 
 func TestPortalUpdatePaymentMethod_DelegatesWithGivenCustomer(t *testing.T) {
-	custRepo := &recordingCustomerRepo{}
+	tenantID := uuid.New()
+	custRepo := &recordingCustomerRepo{tenantID: tenantID}
 	svc := NewPortalService(custRepo, nil, nil, nil, nil, nil, nil, "")
 
 	sessionCustomer := uuid.New()
@@ -150,6 +160,9 @@ func TestPortalUpdatePaymentMethod_DelegatesWithGivenCustomer(t *testing.T) {
 	}
 	if custRepo.calls != 1 {
 		t.Fatalf("UpdatePaymentMethod calls = %d, want 1", custRepo.calls)
+	}
+	if custRepo.gotTenantID != tenantID {
+		t.Errorf("tenant id in ctx = %v, want %v", custRepo.gotTenantID, tenantID)
 	}
 	if custRepo.gotCustomerID != sessionCustomer {
 		t.Errorf("customer id = %v, want session customer %v", custRepo.gotCustomerID, sessionCustomer)

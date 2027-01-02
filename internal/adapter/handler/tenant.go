@@ -168,6 +168,9 @@ type UpdateAccountRequest struct {
 }
 
 func (h *TenantHandler) UpdateAccount(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
