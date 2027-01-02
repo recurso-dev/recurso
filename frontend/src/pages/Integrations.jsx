@@ -217,8 +217,9 @@ const Integrations = () => {
     try {
       const res = await api.connectAccounting(providerId);
       const authUrl = res.data?.auth_url;
-      if (!authUrl) {
+      if (!authUrl || !/^https?:\/\//i.test(authUrl)) {
         toast.error("OAuth is not configured for this provider on the server.");
+        setConnecting(null);
         return;
       }
       // Hand off to the provider's consent screen; we return via the backend callback.
@@ -280,6 +281,7 @@ const Integrations = () => {
       // Jump back to the newest activity.
       setLogOffset(0);
       queryClient.invalidateQueries({ queryKey: ["accounting-sync-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["accounting-connections"] });
     },
     onError: (err) => toast.error(errorMessage(err, "Sync failed")),
   });

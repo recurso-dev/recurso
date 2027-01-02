@@ -58,10 +58,13 @@ export default function CreateSubscription() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
 
     const errs = {};
     if (!formData.customer_id) errs.customer = "Select a customer.";
     if (!formData.plan_id) errs.plan = "Select a plan.";
+    if (!formData.start_date || Number.isNaN(new Date(formData.start_date).getTime()))
+      errs.start_date = "Select a valid start date.";
     if (!formData.consent_granted)
       errs.consent = "Authorize recurring billing to continue.";
     if (!validate(errs)) return;

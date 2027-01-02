@@ -133,6 +133,11 @@ export const AuthProvider = ({ children }) => {
         clearApiKey()
         setApiKeyState('')
         setUser(null)
+        try {
+            localStorage.removeItem('recurso.ask.history.v1')
+        } catch {
+            // ignore storage errors
+        }
     }, [])
 
     const value = useMemo(

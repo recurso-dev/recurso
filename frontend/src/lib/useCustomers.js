@@ -9,7 +9,7 @@ import { endpoints } from "./api";
 // getCustomers({limit:1000}) per mount. Best-effort: on failure the caller
 // keeps working with raw ids.
 export function useCustomers() {
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["customers", "all"],
     queryFn: async () => {
       const res = await endpoints.getCustomers({ limit: 1000 });
@@ -26,7 +26,7 @@ export function useCustomers() {
     return map;
   }, [customers]);
 
-  return { customers, names };
+  return { customers, names, isLoading };
 }
 
 // usePlans returns {plans, names} with the same shared-cache semantics.

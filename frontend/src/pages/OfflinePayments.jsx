@@ -64,7 +64,7 @@ const OfflinePayments = () => {
   // Best-effort: on failure the pickers just offer nothing.
   const { data: invoices = [] } = useQuery({
     queryKey: ["invoices", "offline-pickers"],
-    queryFn: async () => (await api.getInvoices())?.data?.data || [],
+    queryFn: async () => (await api.getInvoices({ per_page: 500 }))?.data?.data || [],
   });
 
   const openInvoicesFor = (customerId) =>
@@ -111,13 +111,18 @@ const OfflinePayments = () => {
 
   const recordMutation = useMutation({
     mutationFn: (body) => api.recordOfflinePayment(body),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       toast.success("Payment recorded.");
       setRecordOpen(false);
       setPayForm(emptyPayment);
-      // A recorded payment settles an invoice — refresh both feeds.
+      // A recorded payment settles an invoice — refresh related feeds.
       queryClient.invalidateQueries({ queryKey: ["offline-payments"] });
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      if (vars?.invoice_id) {
+        queryClient.invalidateQueries({ queryKey: ["invoice", vars.invoice_id] });
+      }
+      queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      queryClient.invalidateQueries({ queryKey: ["customer-financial-summary"] });
     },
     onError: (err) =>
       toast.error(errorMessage(err, "Failed to record payment")),
@@ -154,7 +159,7 @@ const OfflinePayments = () => {
   const submitVA = () => {
     const body = {
       customer_id: vaForm.customer_id.trim(),
-      amount: toMinorUnits(vaForm.amount, vaForm.currency),
+      amount: toMinorUnits(vaForm.amount, vaForm.currency || "INR"),
     };
     if (vaForm.invoice_id.trim()) body.invoice_id = vaForm.invoice_id.trim();
     vaMutation.mutate(body);
@@ -346,12 +351,15 @@ const OfflinePayments = () => {
                 value={payForm.invoice_id}
                 onValueChange={(v) => {
                   const inv = invoices.find((i) => i.id === v);
+                  const remaining = inv
+                    ? Math.max(0, (inv.total || 0) - (inv.amount_paid || 0) - (inv.credit_applied || 0))
+                    : 0;
                   setPayForm((f) => ({
                     ...f,
                     invoice_id: v === "none" ? "" : v,
-                    // Prefill the open amount when none was typed yet.
+                    // Prefill the remaining open balance when none was typed yet.
                     amount:
-                      v !== "none" && inv && !f.amount ? String(fromMinorUnits(inv.total, inv.currency)) : f.amount,
+                      v !== "none" && inv && !f.amount ? String(fromMinorUnits(remaining, inv.currency)) : f.amount,
                     currency: v !== "none" && inv ? inv.currency : f.currency,
                   }));
                 }}
@@ -468,10 +476,14 @@ const OfflinePayments = () => {
                 value={vaForm.invoice_id}
                 onValueChange={(v) => {
                   const inv = invoices.find((i) => i.id === v);
+                  const remaining = inv
+                    ? Math.max(0, (inv.total || 0) - (inv.amount_paid || 0) - (inv.credit_applied || 0))
+                    : 0;
                   setVAForm((f) => ({
                     ...f,
                     invoice_id: v === "none" ? "" : v,
-                    amount: v !== "none" && inv && !f.amount ? String(fromMinorUnits(inv.total, inv.currency)) : f.amount,
+                    currency: v !== "none" && inv ? inv.currency : f.currency,
+                    amount: v !== "none" && inv && !f.amount ? String(fromMinorUnits(remaining, inv.currency)) : f.amount,
                   }));
                 }}
                 disabled={!vaForm.customer_id}

@@ -252,7 +252,6 @@ export const endpoints = {
   createKey: (data) => api.post('/developer/keys', data),
   // Soft-deactivates the key; it stops authenticating immediately.
   revokeKey: (id) => api.delete(`/developer/keys/${id}`),
-  register: (data) => axios.post('/auth/register', data),
   
   createCustomer: (data) => api.post('/customers', data),
   createPlan: (data) => api.post('/plans', data),

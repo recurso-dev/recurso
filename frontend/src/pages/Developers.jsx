@@ -332,12 +332,21 @@ export default function Developers() {
     onError: (error) =>
       toast.error(errorMessage(error, "Failed to create API key")),
   });
-  const handleCreateKey = () => createKeyMutation.mutate();
+  const handleCreateKey = () => {
+    if (createKeyMutation.isPending) return;
+    createKeyMutation.mutate();
+  };
 
   const createWebhookMutation = useMutation({
     mutationFn: (payload) => endpoints.createWebhook(payload),
     onSuccess: (response) => {
-      setCreatedWebhookSecret(response.data.data?.secret);
+      const secret = response.data.data?.secret;
+      if (secret) {
+        setCreatedWebhookSecret(secret);
+      } else {
+        setIsWebhookModalOpen(false);
+        toast.success("Webhook endpoint created.");
+      }
       setNewWebhook({ url: "", events: [] });
       queryClient.invalidateQueries({ queryKey: ["webhooks"] });
     },
@@ -345,6 +354,7 @@ export default function Developers() {
       toast.error(errorMessage(error, "Failed to create webhook")),
   });
   const handleCreateWebhook = () => {
+    if (createWebhookMutation.isPending) return;
     if (!newWebhook.url || newWebhook.events.length === 0) {
       toast.error("Enter a URL and select at least one event type.");
       return;
@@ -508,9 +518,9 @@ export default function Developers() {
 
   const headerAction =
     activeTab === "keys" ? (
-      <Button onClick={handleCreateKey}>
+      <Button onClick={handleCreateKey} disabled={createKeyMutation.isPending}>
         <Plus className="h-4 w-4" />
-        Create API key
+        {createKeyMutation.isPending ? "Creating…" : "Create API key"}
       </Button>
     ) : activeTab === "webhooks" ? (
       <Button onClick={() => setIsWebhookModalOpen(true)}>
@@ -546,9 +556,9 @@ export default function Developers() {
               title: "No API keys found",
               description: "Generate one to start authenticating your API requests.",
               action: (
-                <Button onClick={handleCreateKey}>
+                <Button onClick={handleCreateKey} disabled={createKeyMutation.isPending}>
                   <Plus className="h-4 w-4" />
-                  Create API key
+                  {createKeyMutation.isPending ? "Creating…" : "Create API key"}
                 </Button>
               ),
             }}
@@ -924,7 +934,9 @@ export default function Developers() {
                 <Button variant="outline" onClick={() => setIsWebhookModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleCreateWebhook}>Create endpoint</Button>
+                <Button onClick={handleCreateWebhook} disabled={createWebhookMutation.isPending}>
+                  {createWebhookMutation.isPending ? "Creating…" : "Create endpoint"}
+                </Button>
               </SheetFooter>
             </div>
           )}
@@ -1043,6 +1055,7 @@ export default function Developers() {
         description="Event deliveries to this URL stop immediately. Past delivery history is kept."
         confirmLabel="Delete endpoint"
         destructive
+        busy={deleteWebhookMutation.isPending}
         onConfirm={handleDeleteWebhook}
       />
       <ConfirmDialog
