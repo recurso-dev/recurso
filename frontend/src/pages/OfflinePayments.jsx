@@ -9,7 +9,7 @@ import { useCustomers } from "@/lib/useCustomers";
 import { useUrlState } from "@/lib/useUrlState";
 import { LIST_PAGE_SIZE, pageOffset } from "@/lib/pagination";
 import { toast } from "@/components/ui/sonner";
-import { formatCurrency, toMinorUnits, fromMinorUnits, shortId, formatDateTime } from "@/lib/utils";
+import { formatCurrency, toMinorUnits, fromMinorUnits, shortId, formatDateTime, currencyStep } from "@/lib/utils";
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { FormSheet } from "@/components/patterns/FormSheet";
@@ -409,8 +409,8 @@ const OfflinePayments = () => {
                 <Label htmlFor="amount">Amount ({payForm.currency})</Label>
                 <Input id="amount"
                   type="number"
-                  min="0.01"
-                  step="0.01"
+                  min={currencyStep(payForm.currency)}
+                  step={currencyStep(payForm.currency)}
                   value={payForm.amount}
                   onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
                   placeholder="10000.00"
@@ -423,7 +423,7 @@ const OfflinePayments = () => {
                 <Input id="tds-withheld-optional"
                   type="number"
                   min="0"
-                  step="0.01"
+                  step={currencyStep(payForm.currency)}
                   value={payForm.tds_amount}
                   onChange={(e) => setPayForm({ ...payForm, tds_amount: e.target.value })}
                   placeholder="0.00"
@@ -510,11 +510,11 @@ const OfflinePayments = () => {
               </Select>
             </div>
             <div>
-              <Label htmlFor="expected-amount-inr">Expected amount (INR)</Label>
+              <Label htmlFor="expected-amount-inr">Expected amount ({vaForm.currency || "INR"})</Label>
               <Input id="expected-amount-inr"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(vaForm.currency || "INR")}
+                step={currencyStep(vaForm.currency || "INR")}
                 value={vaForm.amount}
                 onChange={(e) => setVAForm({ ...vaForm, amount: e.target.value })}
                 placeholder="25000.00"

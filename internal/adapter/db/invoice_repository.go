@@ -1434,7 +1434,8 @@ func (r *InvoiceRepository) GetGSTR1Invoices(ctx context.Context, tenantID uuid.
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT i.invoice_number, i.created_at,
 		        COALESCE(c.gstin, ''), COALESCE(c.place_of_supply, ''),
-		        i.subtotal::bigint, i.igst_amount, i.cgst_amount, i.sgst_amount, COALESCE(i.hsn_code, '')
+		        COALESCE(NULLIF((SELECT SUM(ii.taxable_amount) FROM invoice_items ii WHERE ii.invoice_id = i.id), 0), i.subtotal)::bigint,
+		        i.igst_amount, i.cgst_amount, i.sgst_amount, COALESCE(i.hsn_code, '')
 		 FROM invoices i
 		 JOIN customers c ON c.id = i.customer_id
 		 WHERE i.tenant_id = $1

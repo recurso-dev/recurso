@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -128,6 +130,10 @@ func (h *EUConfigHandler) UpdateEUConfig(c *gin.Context) {
 		PostalZone:  strings.TrimSpace(in.PostalZone),
 	}
 	if err := h.repo.Upsert(c.Request.Context(), entityID, cfg); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respondError(c, http.StatusNotFound, codeNotFound, "entity not found")
+			return
+		}
 		respondInternalError(c, err)
 		return
 	}

@@ -51,6 +51,15 @@ func (r *TenantEUConfigRepository) GetByTenantID(ctx context.Context, tenantID u
 // non-primary entity writes its own row. The ON CONFLICT target matches the
 // partial unique index for whichever case applies.
 func (r *TenantEUConfigRepository) Upsert(ctx context.Context, entityID *uuid.UUID, c *domain.TenantEUConfig) error {
+	if entityID != nil {
+		var exists int
+		if err := r.db.QueryRowContext(ctx, `SELECT 1 FROM entities WHERE id = $1 AND tenant_id = $2`, *entityID, c.TenantID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("entity not found for tenant: %w", sql.ErrNoRows)
+			}
+			return fmt.Errorf("failed to verify entity ownership: %w", err)
+		}
+	}
 	conflict := "(tenant_id) WHERE entity_id IS NULL"
 	if entityID != nil {
 		conflict = "(tenant_id, entity_id) WHERE entity_id IS NOT NULL"

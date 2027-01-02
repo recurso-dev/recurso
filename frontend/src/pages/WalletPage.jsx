@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { endpoints } from "../lib/api";
 import { useObjectQuery } from "@/lib/useObjectQuery";
-import { formatDateTime, toMinorUnits, fromMinorUnits } from "@/lib/utils";
+import { formatDateTime, toMinorUnits, fromMinorUnits, currencyStep } from "@/lib/utils";
 import {
   ObjectHeader,
   ObjectPageLayout,
@@ -447,8 +447,8 @@ export default function WalletPage() {
               <Input
                 id="topup-amount"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(currency)}
+                step={currencyStep(currency)}
                 value={topUpForm.amount}
                 onChange={(e) => setTopUpForm({ ...topUpForm, amount: e.target.value })}
                 placeholder="5000.00"
@@ -507,8 +507,8 @@ export default function WalletPage() {
               <Input
                 id="auto-threshold"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(currency)}
+                step={currencyStep(currency)}
                 value={autoForm.threshold}
                 onChange={(e) => setAutoForm({ ...autoForm, threshold: e.target.value })}
                 placeholder="1000.00"
@@ -519,8 +519,8 @@ export default function WalletPage() {
               <Input
                 id="auto-amount"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(currency)}
+                step={currencyStep(currency)}
                 value={autoForm.amount}
                 onChange={(e) => setAutoForm({ ...autoForm, amount: e.target.value })}
                 placeholder="5000.00"

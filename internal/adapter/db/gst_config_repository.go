@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -54,6 +55,15 @@ func (r *GSTConfigRepository) GetByTenantID(ctx context.Context, tenantID uuid.U
 // non-primary entity writes its own row. The ON CONFLICT target matches the
 // partial unique index for whichever case applies.
 func (r *GSTConfigRepository) Upsert(ctx context.Context, tenantID uuid.UUID, entityID *uuid.UUID, config *domain.TenantGSTConfig) error {
+	if entityID != nil {
+		var exists int
+		if err := r.db.QueryRowContext(ctx, `SELECT 1 FROM entities WHERE id = $1 AND tenant_id = $2`, *entityID, tenantID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("entity not found for tenant: %w", sql.ErrNoRows)
+			}
+			return fmt.Errorf("failed to verify entity ownership: %w", err)
+		}
+	}
 	conflict := "(tenant_id) WHERE entity_id IS NULL"
 	if entityID != nil {
 		conflict = "(tenant_id, entity_id) WHERE entity_id IS NOT NULL"

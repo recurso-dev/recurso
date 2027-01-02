@@ -34,7 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
-import { toMinorUnits, fromMinorUnits, formatCurrency } from "@/lib/utils";
+import { toMinorUnits, fromMinorUnits, formatCurrency, currencyStep } from "@/lib/utils";
 
 const fmtMoney = (minor, currency) => formatCurrency(minor || 0, currency);
 
@@ -374,8 +374,8 @@ const Wallets = () => {
               <Label htmlFor="amount">Amount ({topUpWallet?.currency})</Label>
               <Input id="amount"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(topUpWallet?.currency)}
+                step={currencyStep(topUpWallet?.currency)}
                 value={topUpForm.amount}
                 onChange={(e) => setTopUpForm({ ...topUpForm, amount: e.target.value })}
                 placeholder="5000.00"
@@ -421,8 +421,8 @@ const Wallets = () => {
               <Label htmlFor="threshold">Threshold ({autoWallet?.currency})</Label>
               <Input id="threshold"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(autoWallet?.currency)}
+                step={currencyStep(autoWallet?.currency)}
                 value={autoForm.threshold}
                 onChange={(e) => setAutoForm({ ...autoForm, threshold: e.target.value })}
                 placeholder="1000.00"
@@ -432,8 +432,8 @@ const Wallets = () => {
               <Label htmlFor="recharge-amount">Recharge amount ({autoWallet?.currency})</Label>
               <Input id="recharge-amount"
                 type="number"
-                min="0.01"
-                step="0.01"
+                min={currencyStep(autoWallet?.currency)}
+                step={currencyStep(autoWallet?.currency)}
                 value={autoForm.amount}
                 onChange={(e) => setAutoForm({ ...autoForm, amount: e.target.value })}
                 placeholder="5000.00"

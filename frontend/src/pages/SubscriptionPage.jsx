@@ -8,7 +8,7 @@ import { endpoints } from "../lib/api";
 import { toast } from "@/components/ui/sonner";
 import { usePlans } from "../lib/useCustomers";
 import { useObjectQuery } from "@/lib/useObjectQuery";
-import { cn, formatCurrency, formatDate, formatDateTime, toMinorUnits } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatDateTime, toMinorUnits, currencyStep } from "@/lib/utils";
 import {
   ObjectHeader,
   ObjectPageLayout,
@@ -827,7 +827,7 @@ export default function SubscriptionPage() {
                     <Input id="amount"
                       type="number"
                       min="0"
-                      step="0.01"
+                      step={currencyStep(currency)}
                       value={commitAmount}
                       onChange={(e) => setCommitAmount(e.target.value)}
                       className="w-32"
@@ -872,8 +872,8 @@ export default function SubscriptionPage() {
                     <Label className="text-xs" htmlFor="amount-2">Amount ({currency})</Label>
                     <Input id="amount-2"
                       type="number"
-                      min="0.01"
-                      step="0.01"
+                      min={currencyStep(currency)}
+                      step={currencyStep(currency)}
                       value={chargeAmount}
                       onChange={(e) => setChargeAmount(e.target.value)}
                       className="w-32"

@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { Plus, Trash2 } from "lucide-react";
 
 import { endpoints } from "../lib/api";
-import { formatCurrency, toMinorUnits, fromMinorUnits } from "@/lib/utils";
+import { formatCurrency, toMinorUnits, fromMinorUnits, currencyStep } from "@/lib/utils";
 import { FormField } from "@/components/patterns/FormField";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -325,7 +325,7 @@ const CreateQuote = () => {
                         handleLineItemChange(index, "unit_price", e.target.value)
                       }
                       min="0"
-                      step="0.01"
+                      step={currencyStep(formData.currency)}
                       required
                     />
                   </div>
@@ -368,7 +368,7 @@ const CreateQuote = () => {
                   value={formData.tax_amount}
                   onChange={handleChange}
                   min="0"
-                  step="0.01"
+                  step={currencyStep(formData.currency)}
                   className="w-28 text-right"
                 />
               </div>
@@ -380,7 +380,7 @@ const CreateQuote = () => {
                   value={formData.discount_amount}
                   onChange={handleChange}
                   min="0"
-                  step="0.01"
+                  step={currencyStep(formData.currency)}
                   className="w-28 text-right"
                 />
               </div>

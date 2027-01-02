@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -54,6 +55,15 @@ func (r *IRPConfigRepository) GetByTenantID(ctx context.Context, tenantID uuid.U
 // NULL), a non-primary entity writes its own row. The ON CONFLICT target matches
 // the partial unique index for whichever case applies.
 func (r *IRPConfigRepository) Upsert(ctx context.Context, entityID *uuid.UUID, config *domain.IRPConfig) error {
+	if entityID != nil {
+		var exists int
+		if err := r.db.QueryRowContext(ctx, `SELECT 1 FROM entities WHERE id = $1 AND tenant_id = $2`, *entityID, config.TenantID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("entity not found for tenant: %w", sql.ErrNoRows)
+			}
+			return fmt.Errorf("failed to verify entity ownership: %w", err)
+		}
+	}
 	conflict := "(tenant_id, environment) WHERE entity_id IS NULL"
 	if entityID != nil {
 		conflict = "(tenant_id, environment, entity_id) WHERE entity_id IS NOT NULL"
