@@ -1,4 +1,5 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import ImportData from "../ImportData";
@@ -18,12 +19,16 @@ vi.mock("@/components/ui/sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const renderPage = () =>
-  render(
-    <MemoryRouter>
-      <ImportData />
-    </MemoryRouter>
+const renderPage = () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <ImportData />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+};
 
 const stripeExport = JSON.stringify({
   customers: [{ id: "cus_1", email: "a@b.com" }],

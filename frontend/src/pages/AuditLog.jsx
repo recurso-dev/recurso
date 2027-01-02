@@ -30,8 +30,13 @@ const METHOD_VARIANT = {
 };
 const methodVariant = (m) => METHOD_VARIANT[m] || "neutral";
 
-const fmtWhen = (x) =>
-  new Date(x).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const fmtWhen = (x) => {
+  if (!x) return "—";
+  const d = new Date(x);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+};
 
 const copyText = async (v, label) => {
   try {
@@ -85,8 +90,14 @@ const AuditLog = () => {
     queryFn: async () => {
       const params = { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE };
       if (entityFilter) params.entity_type = entityFilter;
-      if (from) params.from = new Date(`${from}T00:00:00`).toISOString();
-      if (to) params.to = new Date(`${to}T23:59:59`).toISOString();
+      if (from) {
+        const d = new Date(`${from}T00:00:00`);
+        if (!Number.isNaN(d.getTime())) params.from = d.toISOString();
+      }
+      if (to) {
+        const d = new Date(`${to}T23:59:59`);
+        if (!Number.isNaN(d.getTime())) params.to = d.toISOString();
+      }
       return (await api.getAuditLogs(params)).data.data || [];
     },
     placeholderData: keepPreviousData,

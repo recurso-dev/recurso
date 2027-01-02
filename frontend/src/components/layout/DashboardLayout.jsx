@@ -59,10 +59,26 @@ export function DashboardLayout() {
   // The Test-mode chip mirrors Stripe's: shown whenever the backend runs on
   // test gateway keys, so nobody mistakes sandbox money for real money.
   useEffect(() => {
-    fetch(`${API_ROOT}/version`)
-      .then((r) => r.json())
-      .then((d) => setGatewayMode(d.gateway_mode || null))
-      .catch(() => {});
+    let active = true;
+    const loadVersion = (attempt = 0) => {
+      fetch(`${API_ROOT}/version`)
+        .then((r) => {
+          if (!r.ok) throw new Error("version fetch failed");
+          return r.json();
+        })
+        .then((d) => {
+          if (active) setGatewayMode(d.gateway_mode || null);
+        })
+        .catch(() => {
+          if (active && attempt < 1) {
+            setTimeout(() => loadVersion(attempt + 1), 1500);
+          }
+        });
+    };
+    loadVersion();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleLogout = () => {

@@ -25,11 +25,17 @@ const Logo = () => (
 const PortalLogin = () => {
   // Support prefilled links from the admin dashboard: /portal/login?email=…
   const [searchParams] = useSearchParams();
+  const initialError = (() => {
+    const errParam = searchParams.get("error");
+    if (errParam === "invalid") return "This login link is invalid or has expired. Request a new link below.";
+    if (errParam === "network") return "We couldn't verify your login link due to a network error. Please try again.";
+    return null;
+  })();
   const [email, setEmail] = useState(searchParams.get("email") || "");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [devLink, setDevLink] = useState(null);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(initialError);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -44,7 +50,7 @@ const PortalLogin = () => {
         body: JSON.stringify({ email }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (response.ok) {
         setSuccess(true);

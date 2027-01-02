@@ -88,7 +88,10 @@ const PortalDashboard = () => {
       if (!res.ok) throw new Error("Couldn't open the invoice. Please try again.");
       const html = await res.text();
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      window.open(url, "_blank", "noopener");
+      const popup = window.open(url, "_blank", "noopener");
+      if (!popup) {
+        toast.error("Popup blocked. Allow popups to view your invoice PDF.");
+      }
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) {
       setError(err.message);
@@ -100,8 +103,13 @@ const PortalDashboard = () => {
       credentials: "include",
       headers: authHeaders,
     });
-    if (!res.ok) return;
-    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 401) {
+        navigate("/portal/login");
+      }
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
     const map = {};
     // Backend returns newest first; keep the first (latest) per invoice.
     (data.data || []).forEach((d) => {
@@ -111,6 +119,7 @@ const PortalDashboard = () => {
   };
 
   const fetchData = async () => {
+    setError(null);
     try {
       // Fetch profile
       const profileRes = await fetch(`${API_BASE}/portal/api/profile`, {
@@ -132,10 +141,15 @@ const PortalDashboard = () => {
         credentials: "include",
         headers: authHeaders,
       });
-      if (invoicesRes.ok) {
-        const invoicesData = await invoicesRes.json();
-        setInvoices(invoicesData.data || []);
+      if (!invoicesRes.ok) {
+        if (invoicesRes.status === 401) {
+          navigate("/portal/login");
+          return;
+        }
+        throw new Error("Failed to load invoices");
       }
+      const invoicesData = await invoicesRes.json();
+      setInvoices(invoicesData.data || []);
 
       await fetchDisputes();
     } catch (err) {
@@ -276,10 +290,10 @@ const PortalDashboard = () => {
     );
   };
   const paidTotal = sumByCurrency((inv) =>
-    inv.status === "paid" ? inv.total || 0 : 0
+    inv.status === "paid" ? inv.total || 0 : inv.amount_paid || 0
   );
   const outstandingTotal = sumByCurrency((inv) =>
-    inv.status !== "paid" && inv.status !== "void"
+    !["paid", "void", "draft", "uncollectible"].includes(inv.status)
       ? Math.max(
           0,
           (inv.total || 0) - (inv.amount_paid || 0) - (inv.credit_applied || 0)

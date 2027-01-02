@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   UploadCloud,
@@ -87,6 +88,7 @@ function actionTotal(summary, action) {
 
 export default function ImportData() {
   const [source, setSource] = useState(null); // null → source picker
+  const queryClient = useQueryClient();
   const [step, setStep] = useState("source"); // source | input | preview | done
   const [raw, setRaw] = useState("");
   const [fileName, setFileName] = useState("");
@@ -149,6 +151,9 @@ export default function ImportData() {
       const res = await cfg.commit(exportData);
       setResult(res.data);
       setStep("done");
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+      queryClient.invalidateQueries({ queryKey: ["plans"] });
+      queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
       toast.success("Import complete.");
     } catch (err) {
       toast.error(err?.response?.data?.error?.message || "Import failed. Please try again.");
@@ -326,7 +331,7 @@ export default function ImportData() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {plan.items.map((it, i) => (
+                    {(plan.items || []).map((it, i) => (
                       <TableRow key={`${it[cfg.idField] || it.stripe_id || it.chargebee_id}-${i}`}>
                         <TableCell className="capitalize text-muted-foreground">{it.kind.replace("_", " ")}</TableCell>
                         <TableCell className="font-medium">{it.label}</TableCell>
@@ -385,7 +390,7 @@ export default function ImportData() {
                 <p className="text-xs font-semibold text-warning">{result.failures.length} item(s) couldn't be imported:</p>
                 {result.failures.map((f, i) => (
                   <p key={i} className="text-xs text-warning">
-                    <span className="font-medium capitalize">{f.kind}</span> {f.stripe_id}: {f.error}
+                    <span className="font-medium capitalize">{f.kind}</span> {f.stripe_id || f.chargebee_id || f.external_id || f.id || ""}: {f.error}
                   </p>
                 ))}
               </div>

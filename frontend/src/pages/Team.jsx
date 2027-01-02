@@ -270,6 +270,7 @@ export default function Team() {
         description="They lose dashboard access immediately. You can invite them again later."
         confirmLabel="Remove teammate"
         destructive
+        busy={removeMutation.isPending}
         onConfirm={remove}
       />
 
@@ -283,6 +284,7 @@ export default function Team() {
             : ""
         }
         confirmLabel={`Make ${roleTarget?.to || ""}`}
+        busy={roleMutation.isPending}
         onConfirm={confirmRoleChange}
       />
     </div>

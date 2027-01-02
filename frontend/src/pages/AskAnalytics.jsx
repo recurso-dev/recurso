@@ -151,8 +151,16 @@ function formatCell(v) {
   return String(v);
 }
 
-const isNumericCol = (rows, col) =>
-  rows.every((r) => r[col] == null || typeof r[col] === "number");
+const isNumericCol = (rows, col) => {
+  let sawNumber = false;
+  for (const r of rows) {
+    const v = r[col];
+    if (v == null) continue;
+    if (typeof v !== "number") return false;
+    sawNumber = true;
+  }
+  return sawNumber;
+};
 
 // Decide whether a result is worth charting and how. Returns null when a table
 // is the honest representation (too many rows, no clear label+measure shape).
@@ -184,12 +192,12 @@ function inferChart(rows) {
 function toCSV(rows) {
   if (!Array.isArray(rows) || rows.length === 0) return "";
   const cols = Object.keys(rows[0]);
-  const esc = (v) =>
-    v == null
-      ? ""
-      : /[",\n]/.test(String(v))
-        ? `"${String(v).replace(/"/g, '""')}"`
-        : String(v);
+  const esc = (v) => {
+    if (v == null) return "";
+    let s = String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
 }
 
@@ -367,6 +375,7 @@ function ResultCard({ entry, onRerun, onRemove }) {
                 size="sm"
                 onClick={() => downloadCSV(rows, "recurso-answer")}
                 title="Download CSV"
+                aria-label="Download CSV"
               >
                 <Download className="h-3.5 w-3.5" />
               </Button>
@@ -377,6 +386,7 @@ function ResultCard({ entry, onRerun, onRemove }) {
               className="text-subtle hover:text-destructive"
               onClick={() => onRemove(entry.id)}
               title="Remove"
+              aria-label="Remove"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>

@@ -46,7 +46,7 @@ export default function CreatePlan() {
     const next = {};
     if (!String(formData.name).trim()) next.name = "Plan name is required.";
     if (!String(formData.code).trim()) next.code = "Plan code is required.";
-    if (formData.price === "" || formData.price == null || isNaN(parseFloat(formData.price)))
+    if (formData.price === "" || formData.price == null || isNaN(parseFloat(formData.price)) || parseFloat(formData.price) < 0)
       next.price = "Enter a valid price.";
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -67,6 +67,7 @@ export default function CreatePlan() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (loading) return;
     if (!validate()) return;
     // Map form fields to the API contract: amount (minor units),
     // interval_unit + interval_count.
