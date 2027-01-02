@@ -49,7 +49,7 @@ describe("Settings — General section", () => {
     expect(screen.getByLabelText("Company name")).toBeInTheDocument();
     expect(screen.getByLabelText("Support email")).toBeInTheDocument();
     // The section-navigation cards moved to the persistent SettingsLayout nav.
-    expect(screen.queryByText(/For your region/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Region$/)).not.toBeInTheDocument();
   });
 
   it("confirms before switching the business country (tax regime change)", async () => {

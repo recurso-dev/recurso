@@ -354,21 +354,21 @@ const Collections = () => {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead className="pl-6">Customer</TableHead>
-                    <TableHead>Invoice</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Overdue</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last failure</TableHead>
-                    <TableHead>Next retry</TableHead>
-                    <TableHead>Owner</TableHead>
-                    <TableHead className="pr-6 text-right">Actions</TableHead>
+                    <TableHead className="pl-5 pr-3">Customer</TableHead>
+                    <TableHead className="px-3">Invoice</TableHead>
+                    <TableHead className="px-3 text-right">Amount</TableHead>
+                    <TableHead className="px-3 text-right">Overdue</TableHead>
+                    <TableHead className="px-3">Status</TableHead>
+                    <TableHead className="px-3">Last failure</TableHead>
+                    <TableHead className="px-3">Next retry</TableHead>
+                    <TableHead className="hidden px-3 xl:table-cell">Owner</TableHead>
+                    <TableHead className="pl-3 pr-5 text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {items.map((it) => (
                     <TableRow key={it.id} className="hover:bg-muted/20">
-                      <TableCell className="pl-6">
+                      <TableCell className="pl-5 pr-3">
                         <Link
                           to={`/customers/${it.customer_id}`}
                           className="font-medium text-foreground hover:underline"
@@ -377,7 +377,7 @@ const Collections = () => {
                         </Link>
                         <div className="text-xs text-muted-foreground">{it.customer_email}</div>
                       </TableCell>
-                      <TableCell className="font-mono text-sm">
+                      <TableCell className="whitespace-nowrap px-3 font-mono text-sm">
                         <Link
                           to={`/invoices/${it.id}`}
                           className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
@@ -385,10 +385,10 @@ const Collections = () => {
                           {it.invoice_number}
                         </Link>
                       </TableCell>
-                      <TableCell className="text-right font-medium">
+                      <TableCell className="whitespace-nowrap px-3 text-right font-medium">
                         <Money amountMinor={it.amount_remaining} currency={it.currency} />
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="whitespace-nowrap px-3 text-right tabular-nums">
                         <span
                           className={
                             it.days_overdue >= 30
@@ -401,7 +401,7 @@ const Collections = () => {
                           {it.days_overdue}d
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap px-3">
                         {it.status === "uncollectible" ? (
                           <Badge variant="destructive" className="gap-1">
                             <Ban className="h-3 w-3" /> Uncollectible
@@ -412,7 +412,7 @@ const Collections = () => {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="px-3 text-sm">
                         <span className="text-foreground">{humanizeFailure(it.last_payment_error)}</span>
                         {it.attempt_status === "returned" && (
                           <Badge variant="outline" className="ml-2 text-xs">
@@ -425,7 +425,7 @@ const Collections = () => {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
                         {it.dunning_paused ? (
                           <Badge variant="outline" className="gap-1 text-xs">
                             <Pause className="h-3 w-3" /> paused
@@ -437,10 +437,10 @@ const Collections = () => {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-xs capitalize text-muted-foreground">
+                      <TableCell className="hidden whitespace-nowrap px-3 text-xs capitalize text-muted-foreground xl:table-cell">
                         {it.managed_by}
                       </TableCell>
-                      <TableCell className="pr-6 text-right">
+                      <TableCell className="pl-3 pr-5 text-right">
                         <RowActions item={it} />
                       </TableCell>
                     </TableRow>

@@ -83,7 +83,7 @@ export default function Subscriptions() {
       "Failed to load subscriptions"
     : null;
 
-  const { customers: customerList } = useCustomers();
+  const { customers: customerList, isLoading: customersLoading } = useCustomers();
   const { plans: planList, isLoading: plansLoading } = usePlans();
   const customers = useMemo(() => {
     const map = {};
@@ -114,6 +114,9 @@ export default function Subscriptions() {
       header: "Customer",
       cell: (s) => {
         const customer = customers[s.customer_id];
+        if (!customer && customersLoading) {
+          return <span className="text-muted-foreground">…</span>;
+        }
         return (
           <div>
             <div className="text-sm font-medium text-foreground">
