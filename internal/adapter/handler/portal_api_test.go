@@ -23,6 +23,10 @@ type portalTestCustomerRepo struct {
 	calls         int
 }
 
+func (m *portalTestCustomerRepo) GetByIDPublic(_ context.Context, customerID uuid.UUID) (*domain.Customer, error) {
+	return &domain.Customer{ID: customerID, TenantID: uuid.New()}, nil
+}
+
 func (m *portalTestCustomerRepo) UpdatePaymentMethod(ctx context.Context, customerID uuid.UUID, brand, last4 string, expMonth, expYear int) error {
 	m.calls++
 	m.gotCustomerID = customerID

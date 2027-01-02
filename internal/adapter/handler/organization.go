@@ -44,6 +44,9 @@ type createOrgRequest struct {
 }
 
 func (h *OrganizationHandler) CreateOrganization(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := h.callerTenantID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -90,6 +93,9 @@ type addTenantRequest struct {
 }
 
 func (h *OrganizationHandler) AddTenant(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	callerTenantID, ok := h.callerTenantID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -152,6 +158,9 @@ type updateOrgRequest struct {
 }
 
 func (h *OrganizationHandler) UpdateOrganization(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := h.callerTenantID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -179,6 +188,9 @@ func (h *OrganizationHandler) UpdateOrganization(c *gin.Context) {
 }
 
 func (h *OrganizationHandler) DeleteOrganization(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := h.callerTenantID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -199,6 +211,9 @@ func (h *OrganizationHandler) DeleteOrganization(c *gin.Context) {
 }
 
 func (h *OrganizationHandler) RemoveTenant(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	callerTenantID, ok := h.callerTenantID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")

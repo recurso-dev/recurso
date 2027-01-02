@@ -115,10 +115,30 @@ func (s *ProgressiveBillingScheduler) run() {
 		}
 	}()
 
-	ids, err := s.repo.ListActiveProgressiveSubscriptionIDs(ctx)
-	if err != nil {
-		slog.Error("progressive sweep: failed to list subscriptions", "error", err)
-		return
+	// Prefer the tenant-aware listing when supported so downstream tenant-scoped
+	// repositories receive domain.TenantIDKey in ctx (fixes background sweep
+	// failing 100% with "tenant_id missing from context").
+	var subTenants map[uuid.UUID]uuid.UUID
+	var ids []uuid.UUID
+	if tr, ok := s.repo.(interface {
+		ListActiveProgressiveSubscriptionTenants(ctx context.Context) (map[uuid.UUID]uuid.UUID, error)
+	}); ok {
+		var err error
+		subTenants, err = tr.ListActiveProgressiveSubscriptionTenants(ctx)
+		if err != nil {
+			slog.Error("progressive sweep: failed to list subscriptions", "error", err)
+			return
+		}
+		for id := range subTenants {
+			ids = append(ids, id)
+		}
+	} else {
+		var err error
+		ids, err = s.repo.ListActiveProgressiveSubscriptionIDs(ctx)
+		if err != nil {
+			slog.Error("progressive sweep: failed to list subscriptions", "error", err)
+			return
+		}
 	}
 	if len(ids) == 0 {
 		return
@@ -126,7 +146,11 @@ func (s *ProgressiveBillingScheduler) run() {
 
 	var billed int
 	for _, id := range ids {
-		inv, err := s.biller.GenerateProgressiveInvoiceForSub(ctx, id)
+		subCtx := ctx
+		if tenantID := subTenants[id]; tenantID != uuid.Nil {
+			subCtx = context.WithValue(ctx, domain.TenantIDKey, tenantID)
+		}
+		inv, err := s.biller.GenerateProgressiveInvoiceForSub(subCtx, id)
 		if err != nil {
 			slog.Error("progressive sweep: interim billing failed", "subscription_id", id, "error", err)
 			continue

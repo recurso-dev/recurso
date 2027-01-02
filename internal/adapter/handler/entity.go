@@ -96,6 +96,9 @@ func (h *EntityHandler) GetEntity(c *gin.Context) {
 }
 
 func (h *EntityHandler) CreateEntity(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID := middleware.GetTenantID(c)
 	var req entityRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -111,6 +114,9 @@ func (h *EntityHandler) CreateEntity(c *gin.Context) {
 }
 
 func (h *EntityHandler) UpdateEntity(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID := middleware.GetTenantID(c)
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -131,6 +137,9 @@ func (h *EntityHandler) UpdateEntity(c *gin.Context) {
 }
 
 func (h *EntityHandler) DeleteEntity(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID := middleware.GetTenantID(c)
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {

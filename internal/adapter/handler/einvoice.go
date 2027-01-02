@@ -52,6 +52,9 @@ func (h *EInvoiceHandler) GetEInvoiceStatus(c *gin.Context) {
 // RetryEInvoice manually retries e-invoice generation for a FAILED invoice.
 // POST /v1/invoices/:id/einvoice/retry
 func (h *EInvoiceHandler) RetryEInvoice(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -80,6 +83,9 @@ func (h *EInvoiceHandler) RetryEInvoice(c *gin.Context) {
 // CancelEInvoice cancels an IRN for a GENERATED invoice.
 // POST /v1/invoices/:id/einvoice/cancel
 func (h *EInvoiceHandler) CancelEInvoice(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -144,10 +150,12 @@ func (h *EInvoiceHandler) GetIRPConfig(c *gin.Context) {
 		return
 	}
 
-	// Mask secrets for display
+	// Mask secrets for display (never leak even short 1-4 char secrets).
 	maskedConfig := *config
 	if len(maskedConfig.ClientSecret) > 4 {
 		maskedConfig.ClientSecret = maskedConfig.ClientSecret[:4] + "****"
+	} else if len(maskedConfig.ClientSecret) > 0 {
+		maskedConfig.ClientSecret = "****"
 	}
 	if len(maskedConfig.Password) > 0 {
 		maskedConfig.Password = "****"
@@ -159,6 +167,9 @@ func (h *EInvoiceHandler) GetIRPConfig(c *gin.Context) {
 // UpdateIRPConfig creates or updates IRP credentials.
 // PUT /v1/settings/irp
 func (h *EInvoiceHandler) UpdateIRPConfig(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, ok := c.MustGet("tenant_id").(uuid.UUID)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "tenant_id missing")
@@ -187,8 +198,18 @@ func (h *EInvoiceHandler) UpdateIRPConfig(c *gin.Context) {
 		return
 	}
 
+	maskedConfig := config
+	if len(maskedConfig.ClientSecret) > 4 {
+		maskedConfig.ClientSecret = maskedConfig.ClientSecret[:4] + "****"
+	} else if len(maskedConfig.ClientSecret) > 0 {
+		maskedConfig.ClientSecret = "****"
+	}
+	if len(maskedConfig.Password) > 0 {
+		maskedConfig.Password = "****"
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":    config,
+		"data":    maskedConfig,
 		"message": "IRP configuration saved",
 	})
 }

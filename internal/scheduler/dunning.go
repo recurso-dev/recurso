@@ -216,7 +216,15 @@ func (s *DunningScheduler) processInvoice(ctx context.Context, invoice domain.Ov
 	// "payment failed" while the money is on its way. It re-enters dunning only
 	// if that attempt ultimately fails. Nil checker ⇒ unchanged behavior.
 	if s.attempts != nil {
-		if inFlight, err := s.attempts.HasInFlightForInvoice(ctx, invoice.ID); err == nil && inFlight {
+		inFlight, err := s.attempts.HasInFlightForInvoice(ctx, invoice.ID)
+		if err != nil {
+			// Fail closed: never advance dunning / write-off / cancel while we
+			// cannot confirm whether a payment attempt is still settling.
+			slog.Warn("skipping dunning — failed to check in-flight payment attempts",
+				"invoice_number", invoice.InvoiceNumber, "invoice_id", invoice.ID, "error", err)
+			return
+		}
+		if inFlight {
 			slog.Info("skipping dunning — payment is settling (in-flight attempt)",
 				"invoice_number", invoice.InvoiceNumber, "invoice_id", invoice.ID)
 			return

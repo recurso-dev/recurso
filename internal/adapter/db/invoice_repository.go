@@ -1472,6 +1472,7 @@ func (r *InvoiceRepository) GetGSTR1CreditNotes(ctx context.Context, tenantID uu
 		 JOIN invoices i ON i.id = cn.invoice_id
 		 JOIN customers c ON c.id = cn.customer_id
 		 WHERE cn.tenant_id = $1 AND cn.type = 'refund' AND cn.invoice_id IS NOT NULL
+		   AND cn.status IN ('issued', 'used')
 		   AND cn.created_at >= $2 AND cn.created_at < $3
 		   AND ($4::uuid IS NULL OR cn.entity_id = $4)
 		 ORDER BY cn.created_at`, tenantID, start, end, entityID)

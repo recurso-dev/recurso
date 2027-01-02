@@ -176,7 +176,15 @@ func (s *PortalService) GetCustomer(ctx context.Context, customerID uuid.UUID) (
 // mirroring the admin PUT /v1/customers/:id/payment-method flow. The customer
 // ID is taken from the portal session and can never be supplied by the caller.
 func (s *PortalService) UpdatePaymentMethod(ctx context.Context, customerID uuid.UUID, brand, last4 string, expMonth, expYear int) error {
-	return s.customerRepo.UpdatePaymentMethod(ctx, customerID, brand, last4, expMonth, expYear)
+	customer, err := s.customerRepo.GetByIDPublic(ctx, customerID)
+	if err != nil {
+		return err
+	}
+	if customer == nil {
+		return ErrCustomerNotFound
+	}
+	tctx := context.WithValue(ctx, domain.TenantIDKey, customer.TenantID)
+	return s.customerRepo.UpdatePaymentMethod(tctx, customerID, brand, last4, expMonth, expYear)
 }
 
 // RaiseDispute opens (or updates) a dispute/query on an invoice owned by the
@@ -234,8 +242,10 @@ func (s *PortalService) RedeemGift(ctx context.Context, customerID uuid.UUID, co
 		return ErrCustomerNotFound
 	}
 
-	// Call GiftService
-	_, err = s.giftService.RedeemGift(ctx, customer.TenantID, customerID, code)
+	// Call GiftService with the customer's tenant bound in ctx (PortalAuthMiddleware
+	// does not populate domain.TenantIDKey, so downstream plan/sub repos require it).
+	tctx := context.WithValue(ctx, domain.TenantIDKey, customer.TenantID)
+	_, err = s.giftService.RedeemGift(tctx, customer.TenantID, customerID, code)
 	return err
 }
 
