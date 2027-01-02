@@ -215,7 +215,7 @@ const Invoices = () => {
       header: "Number",
       sortable: true,
       cell: (inv) => (
-        <span className="font-medium text-foreground">{inv.invoice_number}</span>
+        <span className="whitespace-nowrap font-medium text-foreground">{inv.invoice_number}</span>
       ),
     },
     {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, Check, AlertCircle } from "lucide-react";
 
 import { endpoints } from "@/lib/api";
@@ -14,19 +14,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+const EMPTY = {
+  gstin: "",
+  state_code: "",
+  state_name: "",
+  sac_code: "998314",
+  gst_rate: 18,
+  pan: "",
+  legal_name: "",
+  trade_name: "",
+  address: "",
+  has_lut: false,
+};
+
 export default function GSTSettings() {
-  const [config, setConfig] = useState({
-    gstin: "",
-    state_code: "",
-    state_name: "",
-    sac_code: "998314",
-    gst_rate: 18,
-    pan: "",
-    legal_name: "",
-    trade_name: "",
-    address: "",
-    has_lut: false,
-  });
+  const queryClient = useQueryClient();
+  const [config, setConfig] = useState(EMPTY);
   const [validation, setValidation] = useState(null);
   const [entityId, setEntityId] = useState("");
 
@@ -35,8 +38,9 @@ export default function GSTSettings() {
     queryFn: async () => (await endpoints.getGSTConfig(entityId)).data.data || null,
   });
   useEffect(() => {
-    if (data) setConfig(data);
-  }, [data]);
+    setConfig(data ? { ...EMPTY, ...data } : EMPTY);
+    setValidation(null);
+  }, [data, entityId]);
 
   const validateMutation = useMutation({
     mutationFn: (gstin) => endpoints.validateGSTIN(gstin),
@@ -57,7 +61,10 @@ export default function GSTSettings() {
 
   const saveMutation = useMutation({
     mutationFn: (cfg) => endpoints.updateGSTConfig(cfg, entityId),
-    onSuccess: () => toast.success("GST configuration saved successfully"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["gst-config", entityId] });
+      toast.success("GST configuration saved successfully");
+    },
     onError: () => toast.error("Failed to save configuration"),
   });
   const saving = saveMutation.isPending;

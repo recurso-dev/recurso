@@ -67,7 +67,13 @@ function PaymentForm({ invoice, onPaid, onProcessing, onVoid }) {
     }
 
     if (paymentIntent?.status === "succeeded") {
-      await settle(paymentIntent.id);
+      try {
+        await settle(paymentIntent.id);
+      } catch {
+        setError(
+          "We couldn't confirm your payment. If you were charged, it will be reconciled shortly."
+        );
+      }
     } else if (paymentIntent?.status === "processing") {
       // ACH and other delayed-settlement methods: authorized, settles later
       // (the webhook marks the invoice paid once funds clear).
@@ -206,24 +212,30 @@ export default function Checkout() {
       theme: { color: "#10b981" },
       handler: async (resp) => {
         // Verify server-side (signature + order↔invoice bind) then settle.
-        const vres = await fetch(`${API_BASE}/checkout/${id}/razorpay/verify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            razorpay_order_id: resp.razorpay_order_id,
-            razorpay_payment_id: resp.razorpay_payment_id,
-            razorpay_signature: resp.razorpay_signature,
-          }),
-        });
-        const body = await vres.json().catch(() => ({}));
-        if (vres.ok && body.data?.status === "paid") {
-          setStatus("paid");
-        } else if (body.data?.status === "void") {
-          setStatus("void");
-        } else {
+        try {
+          const vres = await fetch(`${API_BASE}/checkout/${id}/razorpay/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            }),
+          });
+          const body = await vres.json().catch(() => ({}));
+          if (vres.ok && body.data?.status === "paid") {
+            setStatus("paid");
+          } else if (body.data?.status === "void") {
+            setStatus("void");
+          } else {
+            setError(
+              body?.error?.message ||
+                "We couldn't confirm your payment. If you were charged, it will be reconciled shortly."
+            );
+          }
+        } catch {
           setError(
-            body?.error?.message ||
-              "We couldn't confirm your payment. If you were charged, it will be reconciled shortly."
+            "We couldn't confirm your payment. If you were charged, it will be reconciled shortly."
           );
         }
       },
@@ -241,7 +253,7 @@ export default function Checkout() {
       const res = await fetch(`${API_BASE}/checkout/${id}/pay`, {
         method: "POST",
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error?.message || "Could not start payment");
       setGateway(data.data.gateway);
       setClientSecret(data.data.client_secret || null);

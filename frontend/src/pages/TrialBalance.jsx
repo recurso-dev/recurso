@@ -106,7 +106,7 @@ export default function TrialBalance() {
         title="Trial Balance"
         description="Every account's posted totals, with the double-entry invariant — debits must equal credits."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <ReportScopeSelect value={scope} onChange={setScope} />
             <Button variant="outline" onClick={exportGL} disabled={exporting}>
               <Download className="h-4 w-4" />

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { shortId, formatDateTime } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, ArrowUpRight } from "lucide-react";
@@ -28,6 +29,7 @@ const errMsg = (err, fallback) =>
 
 const Churn = () => {
   const queryClient = useQueryClient();
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
   // Shared cached customer directory (ADR-005) — ids stay the fallback label.
   const { names: customerNames } = useCustomers();
 
@@ -90,7 +92,7 @@ const Churn = () => {
     {
       key: "risk_level",
       header: "Level",
-      cell: (r) => <StatusBadge status={r.risk_level} />,
+      cell: (r) => <StatusBadge status={r.risk_level} label={(r.risk_level || "").replace(/_/g, " ")} />,
     },
     {
       key: "model_version",
@@ -135,7 +137,7 @@ const Churn = () => {
           </ListNotice>
         )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {alerts.map((a) => (
+          {(showAllAlerts ? alerts : alerts.slice(0, 6)).map((a) => (
             <Card key={a.id}>
               <CardContent className="flex flex-col gap-3 p-5">
                 <div className="flex items-start justify-between gap-2">
@@ -147,7 +149,7 @@ const Churn = () => {
                       <span className="tabular-nums text-destructive">{a.new_score}</span>
                     </p>
                   </div>
-                  <Badge variant="destructive">{a.alert_type}</Badge>
+                  <Badge variant="destructive">{(a.alert_type || "").replace(/_/g, " ")}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Threshold {a.threshold} · {fmtDate(a.created_at)}
@@ -166,6 +168,17 @@ const Churn = () => {
             </Card>
           ))}
         </div>
+        {alerts.length > 6 && (
+          <div className="mt-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAllAlerts((v) => !v)}
+            >
+              {showAllAlerts ? "Show fewer alerts" : `Show all ${alerts.length} alerts`}
+            </Button>
+          </div>
+        )}
         </>
       )}
 

@@ -138,7 +138,10 @@ function Referrals() {
 
   const handleCreate = (e) => {
     e.preventDefault();
-    if (!form.referrer_id || !form.referred_id) return;
+    if (!form.referrer_id || !form.referred_id) {
+      toast.error("Select both a referrer and a referred customer.");
+      return;
+    }
     createMutation.mutate({
       referrer_id: form.referrer_id,
       referred_id: form.referred_id,

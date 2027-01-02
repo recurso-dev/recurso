@@ -33,12 +33,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { toMinorUnits, fromMinorUnits, currencyDecimals } from "@/lib/utils";
+import { toast } from "@/components/ui/sonner";
+import { toMinorUnits, fromMinorUnits, formatCurrency } from "@/lib/utils";
 
-const fmtMoney = (minor, currency) => {
-  const d = currencyDecimals(currency);
-  return `${fromMinorUnits(minor, currency).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })} ${currency}`;
-};
+const fmtMoney = (minor, currency) => formatCurrency(minor || 0, currency);
 
 // Prepaid wallets (Lago-parity B1): balances, top-ups, and movement history.
 // A row opens the wallet's object page (/wallets/:id) for the full ledger.
@@ -64,7 +62,7 @@ const Wallets = () => {
   const [closingWallet, setClosingWallet] = useState(null);
   const [closeResult, setCloseResult] = useState(null);
   const [actionError, setActionError] = useState(null);
-  const { customers, names } = useCustomers();
+  const { customers, names, isLoading: customersLoading } = useCustomers();
 
   const {
     data: wallets = [],
@@ -176,8 +174,11 @@ const Wallets = () => {
       setClosingWallet(null);
       invalidateWallets();
     },
-    onError: (err) =>
-      setActionError(errorMessage(err, "Failed to close wallet")),
+    onError: (err) => {
+      const msg = errorMessage(err, "Failed to close wallet");
+      setActionError(msg);
+      toast.error(msg);
+    },
   });
   const closing = closeMutation.isPending;
   const submitClose = () => {
@@ -194,7 +195,12 @@ const Wallets = () => {
       sortValue: (w) => names[w.customer_id] || w.customer_id || "",
       // First cell of an onRowClick table — DataTable wraps it in the row's
       // activation <button>, so the name must not nest its own link.
-      cell: (w) => <CustomerName id={w.customer_id} names={names} link={false} />,
+      cell: (w) =>
+        customersLoading && !names[w.customer_id] ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <CustomerName id={w.customer_id} names={names} link={false} />
+        ),
     },
     {
       key: "balance",
@@ -393,8 +399,8 @@ const Wallets = () => {
             {actionError && <p className="text-sm text-destructive">{actionError}</p>}
           </div>
           <DialogFooter>
-            <Button onClick={submitTopUp} disabled={!topUpForm.amount}>
-              Top up
+            <Button onClick={submitTopUp} disabled={!topUpForm.amount || topUpMutation.isPending}>
+              {topUpMutation.isPending ? "Topping up…" : "Top up"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -441,6 +447,7 @@ const Wallets = () => {
                 variant="ghost"
                 className="text-destructive hover:text-destructive"
                 onClick={() => submitAutoRecharge(true)}
+                disabled={autoMutation.isPending}
               >
                 Disable
               </Button>
@@ -449,9 +456,9 @@ const Wallets = () => {
             )}
             <Button
               onClick={() => submitAutoRecharge(false)}
-              disabled={!autoForm.threshold || !autoForm.amount}
+              disabled={!autoForm.threshold || !autoForm.amount || autoMutation.isPending}
             >
-              Save
+              {autoMutation.isPending ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -165,7 +165,7 @@ const CreateQuote = () => {
       tax_amount: toMinorUnits(formData.tax_amount, formData.currency),
       discount_amount: toMinorUnits(formData.discount_amount, formData.currency),
       valid_until: formData.valid_until
-        ? new Date(formData.valid_until).toISOString()
+        ? new Date(`${formData.valid_until}T23:59:59Z`).toISOString()
         : null,
       line_items: formData.line_items.map((item) => ({
         description: item.description,

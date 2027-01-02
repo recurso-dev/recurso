@@ -261,6 +261,7 @@ function App() {
                             <Route path="/disputes/:id" element={<DisputePage />} />
                             <Route path="/payments" element={<Payments />} />
                             <Route path="/payments/offline" element={<OfflinePayments />} />
+                            <Route path="/offline-payments" element={<Navigate to="/payments/offline" replace />} />
                             <Route path="/payments/:id" element={<PaymentPage />} />
                             <Route path="/organizations" element={<Organizations />} />
                             <Route path="/finance/gst-returns" element={<GSTReturns />} />

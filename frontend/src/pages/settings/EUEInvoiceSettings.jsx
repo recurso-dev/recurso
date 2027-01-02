@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 
 import { endpoints } from "@/lib/api";
@@ -28,6 +28,7 @@ const EMPTY = {
 // identity used to generate UBL 2.1 invoices. Enabling requires a complete
 // seller identity (the backend rejects an incomplete opt-in).
 export default function EUEInvoiceSettings() {
+  const queryClient = useQueryClient();
   const [config, setConfig] = useState(EMPTY);
   const [entityId, setEntityId] = useState("");
 
@@ -37,14 +38,17 @@ export default function EUEInvoiceSettings() {
     queryFn: async () => (await endpoints.getEUEInvoiceConfig(entityId)).data?.data || null,
   });
   useEffect(() => {
-    if (data) setConfig((prev) => ({ ...prev, ...data }));
-  }, [data]);
+    setConfig(data ? { ...EMPTY, ...data } : EMPTY);
+  }, [data, entityId]);
 
   const set = (patch) => setConfig((prev) => ({ ...prev, ...patch }));
 
   const saveMutation = useMutation({
     mutationFn: (cfg) => endpoints.updateEUEInvoiceConfig(cfg, entityId),
-    onSuccess: () => toast.success("EU e-invoicing settings saved"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["eu-einvoice-config", entityId] });
+      toast.success("EU e-invoicing settings saved");
+    },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to save settings"),
   });

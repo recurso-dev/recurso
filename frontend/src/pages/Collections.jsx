@@ -67,6 +67,8 @@ const RowActions = ({ item }) => {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["collections-queue"] });
     queryClient.invalidateQueries({ queryKey: ["collections-analytics"] });
+    queryClient.invalidateQueries({ queryKey: ["invoices"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
   };
   const onError = (err, fallback) =>
     toast.error(err?.response?.data?.error?.message || fallback);

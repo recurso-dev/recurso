@@ -1,5 +1,5 @@
 import { errorMessage } from "@/lib/httpError";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
@@ -43,21 +43,18 @@ const CreateCreditNote = () => {
     expires_at: "", // Optional — blank means the credit never expires
   });
 
-  // Invoices for the invoice picker. Fetched once and filtered client-side to
-  // the selected customer — a credit note may only link one of that customer's
-  // own invoices, never a UUID typed by hand (which risked cross-customer links
-  // and mismatched currencies).
-  const { data: allInvoices = [] } = useQuery({
-    queryKey: ["invoices", "for-credit-note"],
-    queryFn: async () => (await endpoints.getInvoices({ per_page: 250 })).data?.data || [],
+  // Invoices for the selected customer, queried server-side so older invoices
+  // outside the first 250 tenant invoices remain selectable, and filtered
+  // client-side as defense-in-depth.
+  const { data: customerInvoices = [] } = useQuery({
+    queryKey: ["invoices", "for-credit-note", formData.customer_id],
+    queryFn: async () => {
+      const list =
+        (await endpoints.getInvoices({ customer_id: formData.customer_id, per_page: 250 })).data?.data || [];
+      return list.filter((i) => i.customer_id === formData.customer_id);
+    },
+    enabled: Boolean(formData.customer_id),
   });
-  const customerInvoices = useMemo(
-    () =>
-      formData.customer_id
-        ? allInvoices.filter((i) => i.customer_id === formData.customer_id)
-        : [],
-    [allInvoices, formData.customer_id]
-  );
 
   const close = () => navigate("/credit-notes");
 

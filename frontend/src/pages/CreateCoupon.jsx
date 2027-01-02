@@ -100,15 +100,23 @@ const CreateCoupon = () => {
     mutationFn: async (payload) => {
       const res = await endpoints.createCoupon(payload);
       const created = res?.data?.data;
+      let deactivateFailed = false;
       if (!formData.active && created?.id) {
-        await endpoints.setCouponActive(created.id, false);
+        try {
+          await endpoints.setCouponActive(created.id, false);
+        } catch {
+          deactivateFailed = true;
+        }
       }
-      return res;
+      return { res, deactivateFailed };
     },
-    onSuccess: () => {
+    onSuccess: ({ deactivateFailed }) => {
       // Pickers and the list share a 60s coupons cache — surface the new coupon
       // now, or landing on /coupons shows a stale list without it.
       queryClient.invalidateQueries({ queryKey: ["coupons"] });
+      if (deactivateFailed) {
+        toast.warning("Coupon was created active, but could not be deactivated. Toggle it off on the coupons page.");
+      }
       navigate("/coupons");
     },
     onError: (error) =>

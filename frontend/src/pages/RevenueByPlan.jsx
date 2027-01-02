@@ -72,7 +72,7 @@ export default function RevenueByPlan() {
                 <div className="flex flex-col gap-4">
                   {segments.map((s, i) => (
                     <div key={s.key} className="flex items-center gap-3">
-                      <span className="w-28 shrink-0 truncate text-sm font-medium text-foreground" title={s.label}>
+                      <span className="w-40 shrink-0 truncate text-sm font-medium text-foreground sm:w-52" title={s.label}>
                         {s.label}
                       </span>
                       <div className="relative h-6 flex-1 overflow-hidden rounded bg-muted/40">
