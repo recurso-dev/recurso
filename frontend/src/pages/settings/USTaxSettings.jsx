@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 
 import { endpoints } from "@/lib/api";
@@ -17,6 +17,7 @@ const EMPTY = { legal_name: "", ein: "", address: "" };
 // US tax identity (W-9): the seller party shown on US sales-tax invoices.
 // Presentation only — it does not change how tax is computed.
 export default function USTaxSettings() {
+  const queryClient = useQueryClient();
   const [config, setConfig] = useState(EMPTY);
 
   const { data, isLoading: loading, isError: loadError, refetch } = useQuery({
@@ -24,14 +25,17 @@ export default function USTaxSettings() {
     queryFn: async () => (await endpoints.getUSTaxConfig()).data?.data || null,
   });
   useEffect(() => {
-    if (data) setConfig((prev) => ({ ...prev, ...data }));
+    setConfig(data ? { ...EMPTY, ...data } : EMPTY);
   }, [data]);
 
   const set = (patch) => setConfig((prev) => ({ ...prev, ...patch }));
 
   const saveMutation = useMutation({
     mutationFn: (cfg) => endpoints.updateUSTaxConfig(cfg),
-    onSuccess: () => toast.success("US tax settings saved"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["us-tax-config"] });
+      toast.success("US tax settings saved");
+    },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to save settings"),
   });

@@ -89,7 +89,9 @@ export default function DisputePage() {
       queryClient.invalidateQueries({ queryKey: ["disputes"] });
       if (res?.data?.credit_note) {
         queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
+        queryClient.invalidateQueries({ queryKey: ["invoices"] });
       }
+      queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
     },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to resolve dispute"),

@@ -68,8 +68,10 @@ export default function DunningCampaignPage() {
     refetch,
   } = useObjectQuery(
     ["dunning-campaign", id],
-    // NB: this endpoint returns the campaign directly, not wrapped in { data }.
-    async () => (await endpoints.getDunningCampaign(id)).data,
+    async () => {
+      const res = await endpoints.getDunningCampaign(id);
+      return res.data?.data ?? res.data;
+    },
     { enabled: Boolean(id) }
   );
 

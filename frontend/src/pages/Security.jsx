@@ -479,14 +479,20 @@ function SSOSection() {
     });
   };
 
-  // 404 = not configured yet; the query errors, `data` is undefined, and the
-  // form stays empty (sp_* URLs arrive on the first save).
+  // 404 = not configured yet; return null so React Query treats it as empty
+  // instead of erroring and retrying (eliminates duplicate 404 requests).
   const { data, isLoading: loading } = useQuery({
     queryKey: ["sso-connection"],
     queryFn: async () => {
-      const res = await endpoints.getSSOConnection();
-      return res.data?.data || res.data || null;
+      try {
+        const res = await endpoints.getSSOConnection();
+        return res.data?.data || res.data || null;
+      } catch (err) {
+        if (err?.response?.status === 404) return null;
+        throw err;
+      }
     },
+    retry: (count, err) => err?.response?.status !== 404 && count < 1,
   });
   useEffect(() => {
     if (data) apply(data);

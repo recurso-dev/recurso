@@ -110,18 +110,24 @@ function Gifts() {
             : "Gift canceled.",
       );
       queryClient.invalidateQueries({ queryKey: ["gifts"] });
+      queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
     },
     onError: (err) => {
       setCancelTarget(null);
-      setCancelNotice(
-        err?.response?.data?.error?.message || err?.message || "Failed to cancel gift",
-      );
+      const msg =
+        err?.response?.data?.error?.message || err?.message || "Failed to cancel gift";
+      toast.error(msg);
+      setCancelNotice(msg);
     },
   });
 
   const handleCreate = (e) => {
     e.preventDefault();
-    if (!form.buyer_customer_id || !form.plan_id) return;
+    if (!form.buyer_customer_id || !form.plan_id) {
+      toast.error("Select both a buyer customer and a plan.");
+      return;
+    }
     createMutation.mutate({
       buyer_customer_id: form.buyer_customer_id,
       plan_id: form.plan_id,

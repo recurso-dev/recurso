@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 
 import { endpoints } from "@/lib/api";
@@ -22,16 +22,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const EMPTY = {
+  environment: "sandbox",
+  client_id: "",
+  client_secret: "",
+  username: "",
+  password: "",
+  gstin: "",
+  is_enabled: false,
+};
+
 export default function IRPSettings() {
-  const [config, setConfig] = useState({
-    environment: "sandbox",
-    client_id: "",
-    client_secret: "",
-    username: "",
-    password: "",
-    gstin: "",
-    is_enabled: false,
-  });
+  const queryClient = useQueryClient();
+  const [config, setConfig] = useState(EMPTY);
   const [testResult, setTestResult] = useState(null);
   const [entityId, setEntityId] = useState("");
 
@@ -41,12 +44,16 @@ export default function IRPSettings() {
     queryFn: async () => (await endpoints.getIRPConfig(entityId)).data?.data || null,
   });
   useEffect(() => {
-    if (data) setConfig((prev) => ({ ...prev, ...data }));
-  }, [data]);
+    setConfig(data ? { ...EMPTY, ...data } : EMPTY);
+    setTestResult(null);
+  }, [data, entityId]);
 
   const saveMutation = useMutation({
     mutationFn: (cfg) => endpoints.updateIRPConfig(cfg, entityId),
-    onSuccess: () => toast.success("IRP configuration saved successfully"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["irp-config", entityId] });
+      toast.success("IRP configuration saved successfully");
+    },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to save configuration"),
   });

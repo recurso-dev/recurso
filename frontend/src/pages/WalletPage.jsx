@@ -411,7 +411,7 @@ export default function WalletPage() {
                         ) : null}
                       </td>
                       <td
-                        className={`px-3 py-2.5 text-right font-mono tabular-nums ${
+                        className={`whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ${
                           isCredit(t.type) ? "text-success" : "text-foreground"
                         }`}
                       >

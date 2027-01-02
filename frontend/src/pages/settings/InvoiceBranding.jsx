@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, Upload, X } from "lucide-react";
 
 import { endpoints } from "@/lib/api";
@@ -100,6 +100,7 @@ function ImageField({ id, label, description, value, onChange, previewClass }) {
 // name, logo, signature, bank details, terms. Statutory identity (GST / W-9)
 // stays in its own settings and wins on tax invoices.
 export default function InvoiceBranding() {
+  const queryClient = useQueryClient();
   const [config, setConfig] = useState(EMPTY);
 
   const { data, isLoading: loading, isError: loadError, refetch } = useQuery({
@@ -107,14 +108,17 @@ export default function InvoiceBranding() {
     queryFn: async () => (await endpoints.getInvoiceBranding()).data?.data || null,
   });
   useEffect(() => {
-    if (data) setConfig((prev) => ({ ...prev, ...data }));
+    setConfig(data ? { ...EMPTY, ...data } : EMPTY);
   }, [data]);
 
   const set = (patch) => setConfig((prev) => ({ ...prev, ...patch }));
 
   const saveMutation = useMutation({
     mutationFn: (cfg) => endpoints.updateInvoiceBranding(cfg),
-    onSuccess: () => toast.success("Invoice branding saved."),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["invoice-branding"] });
+      toast.success("Invoice branding saved.");
+    },
     onError: (err) =>
       toast.error(err?.response?.data?.error?.message || "Failed to save branding"),
   });

@@ -195,6 +195,11 @@ export default function SubscriptionPage() {
   const refreshSubscription = () => {
     queryClient.invalidateQueries({ queryKey: ["subscription", id] });
     queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+    queryClient.invalidateQueries({ queryKey: ["subscriptionHistory", id] });
+    queryClient.invalidateQueries({ queryKey: ["subscriptionFinancialSummary", id] });
+    queryClient.invalidateQueries({ queryKey: ["subscriptionAddons", id] });
+    queryClient.invalidateQueries({ queryKey: ["subscriptionCharges", id] });
+    queryClient.invalidateQueries({ queryKey: ["subscriptionUsage", id] });
     queryClient.invalidateQueries({ queryKey: ["invoices", { subscription_id: id }] });
   };
 

@@ -62,15 +62,20 @@ export default function CancelFlowPage() {
     refetch,
   } = useObjectQuery(
     ["cancel-flow", id],
-    // NB: this endpoint returns the flow directly, not wrapped in { data }.
-    async () => (await endpoints.getCancelFlow(id)).data,
+    async () => {
+      const res = await endpoints.getCancelFlow(id);
+      return res.data?.data ?? res.data;
+    },
     { enabled: Boolean(id) }
   );
 
   // Retention effectiveness — best-effort (empty until sessions exist).
   const { data: stats } = useQuery({
     queryKey: ["cancel-flow-stats", id],
-    queryFn: async () => (await endpoints.getCancelFlowStats(id)).data,
+    queryFn: async () => {
+      const res = await endpoints.getCancelFlowStats(id);
+      return res.data?.data ?? res.data;
+    },
     enabled: Boolean(id),
   });
 
