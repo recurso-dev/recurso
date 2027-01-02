@@ -171,13 +171,22 @@ func (s *MandateService) CreateMandate(ctx context.Context, input CreateMandateI
 	}, nil
 }
 
+// ErrMandateTenantMismatch is returned when a BYO webhook references a mandate
+// owned by a different tenant. Handlers should log and acknowledge (2xx).
+var ErrMandateTenantMismatch = errors.New("mandate belongs to a different tenant")
+
 // HandleAuthorization activates a mandate when the gateway confirms the token.
 // razorpayCustomerID may be empty; when present it is persisted so the token
 // can later be revoked via Razorpay's customer-scoped token deletion API.
-func (s *MandateService) HandleAuthorization(ctx context.Context, tokenID, razorpayCustomerID string) error {
+// When expectedTenant is non-nil (BYO webhook route), cross-tenant mandates
+// return ErrMandateTenantMismatch without mutation.
+func (s *MandateService) HandleAuthorization(ctx context.Context, tokenID, razorpayCustomerID string, expectedTenant uuid.UUID) error {
 	mandate, err := s.mandateRepo.GetByRazorpayTokenID(ctx, tokenID)
 	if err != nil {
 		return fmt.Errorf("mandate not found for token %s: %w", tokenID, err)
+	}
+	if expectedTenant != uuid.Nil && mandate.TenantID != expectedTenant {
+		return ErrMandateTenantMismatch
 	}
 
 	now := time.Now()
@@ -195,11 +204,15 @@ func (s *MandateService) HandleAuthorization(ctx context.Context, tokenID, razor
 // reports the billing request fulfilled. The row was created holding the
 // billing-request id (BRQ...) in the token column; the event carries the real
 // mandate id (MD...), which is what every future debit must reference, so the
-// token column is rewritten to it here.
-func (s *MandateService) HandleGoCardlessFulfilment(ctx context.Context, billingRequestID, gcMandateID string) error {
+// token column is rewritten to it here. When expectedTenant is non-nil (BYO
+// webhook route), cross-tenant mandates return ErrMandateTenantMismatch.
+func (s *MandateService) HandleGoCardlessFulfilment(ctx context.Context, billingRequestID, gcMandateID string, expectedTenant uuid.UUID) error {
 	mandate, err := s.mandateRepo.GetByRazorpayTokenID(ctx, billingRequestID)
 	if err != nil {
 		return fmt.Errorf("mandate not found for billing request %s: %w", billingRequestID, err)
+	}
+	if expectedTenant != uuid.Nil && mandate.TenantID != expectedTenant {
+		return ErrMandateTenantMismatch
 	}
 
 	now := time.Now()
@@ -215,11 +228,15 @@ func (s *MandateService) HandleGoCardlessFulfilment(ctx context.Context, billing
 // HandleGoCardlessMandateEvent applies a GoCardless mandate lifecycle event to
 // the local row (looked up by the MD... id the fulfilment handler stored).
 // "active" re-activation is idempotent; terminal actions revoke the mandate so
-// the debit worker stops claiming it.
-func (s *MandateService) HandleGoCardlessMandateEvent(ctx context.Context, gcMandateID, action string) error {
+// the debit worker stops claiming it. When expectedTenant is non-nil (BYO
+// webhook route), cross-tenant mandates return ErrMandateTenantMismatch.
+func (s *MandateService) HandleGoCardlessMandateEvent(ctx context.Context, gcMandateID, action string, expectedTenant uuid.UUID) error {
 	mandate, err := s.mandateRepo.GetByRazorpayTokenID(ctx, gcMandateID)
 	if err != nil {
 		return fmt.Errorf("mandate not found for %s: %w", gcMandateID, err)
+	}
+	if expectedTenant != uuid.Nil && mandate.TenantID != expectedTenant {
+		return ErrMandateTenantMismatch
 	}
 
 	now := time.Now()

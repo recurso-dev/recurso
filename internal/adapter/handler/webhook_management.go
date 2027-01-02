@@ -56,6 +56,9 @@ func (h *WebhookManagementHandler) CreateEndpoint(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
 		return
 	}
+	if !requireManagerRole(c) {
+		return
+	}
 
 	var req CreateEndpointRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -114,6 +117,9 @@ func (h *WebhookManagementHandler) UpdateEndpointStatus(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
 		return
 	}
+	if !requireManagerRole(c) {
+		return
+	}
 	var req struct {
 		Status string `json:"status"`
 	}
@@ -144,6 +150,9 @@ func (h *WebhookManagementHandler) DeleteEndpoint(c *gin.Context) {
 	tenantID, ok := c.Get("tenant_id")
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
+		return
+	}
+	if !requireManagerRole(c) {
 		return
 	}
 
@@ -342,6 +351,9 @@ func (h *WebhookManagementHandler) RedeliverEvent(c *gin.Context) {
 	tenantID, ok := c.Get("tenant_id")
 	if !ok {
 		respondError(c, http.StatusUnauthorized, codeUnauthorized, "unauthorized")
+		return
+	}
+	if !requireManagerRole(c) {
 		return
 	}
 

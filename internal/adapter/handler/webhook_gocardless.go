@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/recurso-dev/recurso/internal/core/domain"
+	"github.com/recurso-dev/recurso/internal/service"
 )
 
 // gcEvent is one entry in a GoCardless webhook payload. Unlike Razorpay and
@@ -118,13 +120,25 @@ func (h *WebhookHandler) handleGoCardlessEvent(c *gin.Context, ev gcEvent) error
 		if ev.Action != "fulfilled" {
 			return nil
 		}
-		if err := h.mandateService.HandleGoCardlessFulfilment(ctx, ev.Links.BillingRequest, ev.Links.MandateRequestMandate); err != nil {
+		expectedTenant := webhookConnTenant(ctx)
+		if err := h.mandateService.HandleGoCardlessFulfilment(ctx, ev.Links.BillingRequest, ev.Links.MandateRequestMandate, expectedTenant); err != nil {
+			if errors.Is(err, service.ErrMandateTenantMismatch) {
+				h.logger.Warn("BYO GoCardless webhook referenced another tenant's billing request — ignoring",
+					"billing_request", ev.Links.BillingRequest, "conn_tenant", expectedTenant)
+				return nil
+			}
 			return err
 		}
 		h.logger.Info("GoCardless mandate activated via billing request",
 			"billing_request", ev.Links.BillingRequest, "gc_mandate", ev.Links.MandateRequestMandate)
 	case "mandates":
-		if err := h.mandateService.HandleGoCardlessMandateEvent(ctx, ev.Links.Mandate, ev.Action); err != nil {
+		expectedTenant := webhookConnTenant(ctx)
+		if err := h.mandateService.HandleGoCardlessMandateEvent(ctx, ev.Links.Mandate, ev.Action, expectedTenant); err != nil {
+			if errors.Is(err, service.ErrMandateTenantMismatch) {
+				h.logger.Warn("BYO GoCardless webhook referenced another tenant's mandate — ignoring",
+					"gc_mandate", ev.Links.Mandate, "conn_tenant", expectedTenant)
+				return nil
+			}
 			return err
 		}
 		h.logger.Info("GoCardless mandate event applied", "gc_mandate", ev.Links.Mandate, "action", ev.Action)

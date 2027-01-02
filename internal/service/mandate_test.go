@@ -428,7 +428,7 @@ func TestMandateHandleAuthorization_PersistsCustomerID(t *testing.T) {
 	repo := &mandateMockRepo{mandate: mandate}
 	svc := NewMandateService(repo, &mandateMockGateway{}, nil, nil)
 
-	if err := svc.HandleAuthorization(context.Background(), mandate.RazorpayTokenID, "cust_from_webhook"); err != nil {
+	if err := svc.HandleAuthorization(context.Background(), mandate.RazorpayTokenID, "cust_from_webhook", uuid.Nil); err != nil {
 		t.Fatalf("HandleAuthorization returned error: %v", err)
 	}
 
@@ -452,11 +452,26 @@ func TestMandateHandleAuthorization_EmptyCustomerIDKeepsExisting(t *testing.T) {
 	repo := &mandateMockRepo{mandate: mandate}
 	svc := NewMandateService(repo, &mandateMockGateway{}, nil, nil)
 
-	if err := svc.HandleAuthorization(context.Background(), mandate.RazorpayTokenID, ""); err != nil {
+	if err := svc.HandleAuthorization(context.Background(), mandate.RazorpayTokenID, "", uuid.Nil); err != nil {
 		t.Fatalf("HandleAuthorization returned error: %v", err)
 	}
 
 	if repo.updated.RazorpayCustomerID != "cust_xyz789" {
 		t.Errorf("RazorpayCustomerID = %q, want existing %q kept", repo.updated.RazorpayCustomerID, "cust_xyz789")
+	}
+}
+
+func TestMandateHandleAuthorization_CrossTenantRejected(t *testing.T) {
+	mandate := newTestMandate()
+	mandate.Status = domain.MandateStatusCreated
+	repo := &mandateMockRepo{mandate: mandate}
+	svc := NewMandateService(repo, &mandateMockGateway{}, nil, nil)
+
+	err := svc.HandleAuthorization(context.Background(), mandate.RazorpayTokenID, "cust_attacker", uuid.New())
+	if !errors.Is(err, ErrMandateTenantMismatch) {
+		t.Fatalf("HandleAuthorization cross-tenant err = %v, want ErrMandateTenantMismatch", err)
+	}
+	if repo.updated != nil {
+		t.Fatal("cross-tenant HandleAuthorization must not update mandate")
 	}
 }

@@ -60,7 +60,8 @@ func (s *CreditNoteService) priorRefundedExcluding(ctx context.Context, invoiceI
 		s.logger.WarnContext(ctx, "could not read prior refunds for tax allocation; using single-refund proportion", "invoice_id", invoiceID, "credit_note_id", cn.ID, "error", err)
 		return 0
 	}
-	if cn.Type == domain.CreditNoteTypeRefund && cn.RefundStatus != "" && cn.RefundStatus != domain.RefundStatusFailed {
+	if cn.Type == domain.CreditNoteTypeRefund &&
+		(cn.Status == domain.CreditNoteStatusPending || (cn.RefundStatus != "" && cn.RefundStatus != domain.RefundStatusFailed)) {
 		sum -= cn.Amount
 	}
 	if sum < 0 {
@@ -285,6 +286,10 @@ func (s *CreditNoteService) Create(ctx context.Context, tenantID, creatorID uuid
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
+	// Refunds return money to the customer; they never carry spendable credit balance.
+	if cnType == domain.CreditNoteTypeRefund {
+		cn.Balance = 0
+	}
 	// Expiry applies only to spendable adjustment credit; a refund carries no
 	// balance to lapse, so its expires_at stays nil.
 	if cnType == domain.CreditNoteTypeAdjustment {
@@ -296,45 +301,64 @@ func (s *CreditNoteService) Create(ctx context.Context, tenantID, creatorID uuid
 	// that entity's ledger; a standalone credit (no invoice) stays nil and
 	// resolves to the tenant's primary entity.
 	linkedInvoiceNumber := ""
+	var linkedInvoice *domain.Invoice
+	if cnType == domain.CreditNoteTypeRefund && req.InvoiceID == nil {
+		return nil, fmt.Errorf("%w: refund credit note requires invoice_id", ErrCreditNoteValidation)
+	}
 	if req.InvoiceID != nil {
-		if inv, err := s.invoiceRepo.GetByIDPublic(ctx, *req.InvoiceID); err == nil && inv != nil {
-			cn.EntityID = inv.EntityID
-			linkedInvoiceNumber = inv.InvoiceNumber
-			// B2 (ENG-196): an invoice-linked credit reverses part of that
-			// invoice's supply, so slice its tax proportionally (the same math
-			// GSTR-1 CDNR uses — exact for a same-invoice credit) and record the
-			// breakdown. The credit-note document renders a statutory-grade CDN
-			// from it. Standalone credits (no invoice) reverse no supply and stay
-			// gross-only.
-			if inv.Total > 0 {
-				// Allocate against refunds already active on the invoice so a
-				// series of partial refunds never reverses more tax than the
-				// invoice carried (the note is not inserted yet, so the sum is
-				// exactly the prior ones).
-				var prior int64
-				if cnType == domain.CreditNoteTypeRefund {
-					if p, err := s.repo.SumActiveRefundsForInvoice(ctx, inv.ID); err == nil {
-						prior = p
-					}
+		inv, err := s.invoiceRepo.GetByIDPublic(ctx, *req.InvoiceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load invoice %s: %w", *req.InvoiceID, err)
+		}
+		if inv == nil || inv.TenantID != tenantID {
+			return nil, fmt.Errorf("%w: invoice not found", ErrCreditNoteValidation)
+		}
+		linkedInvoice = inv
+		cn.EntityID = inv.EntityID
+		linkedInvoiceNumber = inv.InvoiceNumber
+		// B2 (ENG-196): an invoice-linked credit reverses part of that
+		// invoice's supply, so slice its tax proportionally (the same math
+		// GSTR-1 CDNR uses — exact for a same-invoice credit) and record the
+		// breakdown. The credit-note document renders a statutory-grade CDN
+		// from it. Standalone credits (no invoice) reverse no supply and stay
+		// gross-only.
+		if inv.Total > 0 {
+			// Allocate against refunds already active on the invoice so a
+			// series of partial refunds never reverses more tax than the
+			// invoice carried (the note is not inserted yet, so the sum is
+			// exactly the prior ones).
+			var prior int64
+			if cnType == domain.CreditNoteTypeRefund {
+				if p, err := s.repo.SumActiveRefundsForInvoice(ctx, inv.ID); err == nil {
+					prior = p
 				}
-				cn.TaxAmount = refundTaxSlice(cn.Amount, prior, inv.TaxAmount, inv.Total)
-				cn.Subtotal = cn.Amount - cn.TaxAmount
-				cn.IGSTAmount = refundTaxSlice(cn.Amount, prior, inv.IGSTAmount, inv.Total)
-				cn.CGSTAmount = refundTaxSlice(cn.Amount, prior, inv.CGSTAmount, inv.Total)
-				cn.SGSTAmount = refundTaxSlice(cn.Amount, prior, inv.SGSTAmount, inv.Total)
-				cn.TaxType = inv.TaxType
-				cn.HSNCode = inv.HSNCode
 			}
+			cn.TaxAmount = refundTaxSlice(cn.Amount, prior, inv.TaxAmount, inv.Total)
+			cn.Subtotal = cn.Amount - cn.TaxAmount
+			cn.IGSTAmount = refundTaxSlice(cn.Amount, prior, inv.IGSTAmount, inv.Total)
+			cn.CGSTAmount = refundTaxSlice(cn.Amount, prior, inv.CGSTAmount, inv.Total)
+			cn.SGSTAmount = refundTaxSlice(cn.Amount, prior, inv.SGSTAmount, inv.Total)
+			cn.TaxType = inv.TaxType
+			cn.HSNCode = inv.HSNCode
 		}
 	}
 
 	if initialStatus == domain.CreditNoteStatusPending {
 		// If pending, we just persist. Gateway calls / ledger posts happen upon approval.
-		// For refunds, we enforce the within-limit check here too.
+		// For refunds, we enforce full invoice validation and the within-limit check here too.
 		if cnType == domain.CreditNoteTypeRefund {
-			inv, err := s.invoiceRepo.GetByIDPublic(ctx, *req.InvoiceID)
-			if err != nil || inv == nil {
+			inv := linkedInvoice
+			if inv == nil || inv.TenantID != tenantID {
 				return nil, fmt.Errorf("%w: invoice not found", ErrCreditNoteValidation)
+			}
+			if inv.CustomerID != req.CustomerID {
+				return nil, fmt.Errorf("%w: invoice does not belong to customer", ErrCreditNoteValidation)
+			}
+			if inv.Status != domain.InvoiceStatusPaid {
+				return nil, fmt.Errorf("%w: refunds can only be issued against paid invoices (invoice status is %q)", ErrCreditNoteValidation, inv.Status)
+			}
+			if !strings.EqualFold(inv.Currency, req.Currency) {
+				return nil, fmt.Errorf("%w: currency %s does not match invoice currency %s", ErrCreditNoteValidation, req.Currency, inv.Currency)
 			}
 			within, err := s.repo.CreateRefundWithinLimit(ctx, cn, inv.ID, inv.AmountPaid)
 			if err != nil {
@@ -838,6 +862,41 @@ func (s *CreditNoteService) Approve(ctx context.Context, tenantID, cnID, approve
 		return nil, fmt.Errorf("%w: creator cannot approve their own credit note", ErrCreditNoteValidation)
 	}
 
+	// Pre-validate refund target and over-refund limit before flipping status
+	// so a cross-tenant, non-paid, or over-limit pending refund can never be
+	// approved or sent to the gateway.
+	var refundInv *domain.Invoice
+	if cn.Type == domain.CreditNoteTypeRefund {
+		if cn.InvoiceID == nil {
+			return nil, fmt.Errorf("%w: refund credit note %s missing invoice_id", ErrCreditNoteValidation, cn.ID)
+		}
+		inv, err := s.invoiceRepo.GetByIDPublic(ctx, *cn.InvoiceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load invoice for refund approval: %w", err)
+		}
+		if inv == nil || inv.TenantID != tenantID {
+			return nil, fmt.Errorf("%w: invoice not found", ErrCreditNoteValidation)
+		}
+		if inv.CustomerID != cn.CustomerID {
+			return nil, fmt.Errorf("%w: invoice does not belong to customer", ErrCreditNoteValidation)
+		}
+		if inv.Status != domain.InvoiceStatusPaid {
+			return nil, fmt.Errorf("%w: refunds can only be issued against paid invoices (invoice status is %q)", ErrCreditNoteValidation, inv.Status)
+		}
+		if !strings.EqualFold(inv.Currency, cn.Currency) {
+			return nil, fmt.Errorf("%w: currency %s does not match invoice currency %s", ErrCreditNoteValidation, cn.Currency, inv.Currency)
+		}
+		totalActiveRefunds, err := s.repo.SumActiveRefundsForInvoice(ctx, inv.ID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check refundable amount: %w", err)
+		}
+		// cn itself is pending_approval and therefore included in SumActiveRefundsForInvoice.
+		if totalActiveRefunds > inv.AmountPaid {
+			return nil, fmt.Errorf("%w: refund of %d exceeds refundable amount (paid %d)", ErrCreditNoteValidation, cn.Amount, inv.AmountPaid)
+		}
+		refundInv = inv
+	}
+
 	// For both types, change status to Issued with CAS
 	now := time.Now()
 	updated, err := s.repo.UpdateStatus(ctx, cn.ID, domain.CreditNoteStatusPending, domain.CreditNoteStatusIssued, approverID, now)
@@ -849,21 +908,13 @@ func (s *CreditNoteService) Approve(ctx context.Context, tenantID, cnID, approve
 		return cn, nil
 	}
 	cn.Status = domain.CreditNoteStatusIssued
-	cn.ApprovedBy = &approverID
+	if approverID != uuid.Nil {
+		cn.ApprovedBy = &approverID
+	}
 	cn.ApprovedAt = &now
 
 	if cn.Type == domain.CreditNoteTypeRefund {
-		// Needs to do the gateway call and ledger posts, which we didn't do at creation time.
-		if cn.InvoiceID == nil {
-			_, _ = s.repo.UpdateStatus(ctx, cn.ID, domain.CreditNoteStatusIssued, domain.CreditNoteStatusPending, uuid.Nil, time.Time{})
-			return nil, fmt.Errorf("refund credit note %s missing invoice_id", cn.ID)
-		}
-		inv, err := s.invoiceRepo.GetByIDPublic(ctx, *cn.InvoiceID)
-		if err != nil || inv == nil {
-			_, _ = s.repo.UpdateStatus(ctx, cn.ID, domain.CreditNoteStatusIssued, domain.CreditNoteStatusPending, uuid.Nil, time.Time{})
-			return nil, fmt.Errorf("failed to load invoice for refund approval: %w", err)
-		}
-		charged, err := s.executeRefundGatewayAndLedger(ctx, tenantID, inv, cn)
+		charged, err := s.executeRefundGatewayAndLedger(ctx, tenantID, refundInv, cn)
 		if err != nil {
 			if charged {
 				// The gateway already refunded the customer; reverting to pending
@@ -922,7 +973,9 @@ func (s *CreditNoteService) Reject(ctx context.Context, tenantID, cnID, approver
 		return cn, nil
 	}
 	cn.Status = domain.CreditNoteStatusRejected
-	cn.ApprovedBy = &approverID
+	if approverID != uuid.Nil {
+		cn.ApprovedBy = &approverID
+	}
 	cn.ApprovedAt = &now
 
 	// For refunds, we must also free up the over-refund limit, but our Sum logic excludes

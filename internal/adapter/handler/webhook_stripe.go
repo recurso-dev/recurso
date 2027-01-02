@@ -404,7 +404,8 @@ func (h *WebhookHandler) handleInvoicePaymentFailed(ctx context.Context, event s
 
 	// Send payment failed notification
 	if h.notificationService != nil && h.customerRepo != nil {
-		customer, custErr := h.customerRepo.GetByID(ctx, inv.CustomerID)
+		ctxWithTenant := context.WithValue(ctx, domain.TenantIDKey, inv.TenantID)
+		customer, custErr := h.customerRepo.GetByID(ctxWithTenant, inv.CustomerID)
 		if custErr != nil {
 			h.logger.Error("failed to fetch customer for payment failed notification", "error", custErr, "customer_id", inv.CustomerID)
 		} else if customer != nil {
@@ -412,7 +413,7 @@ func (h *WebhookHandler) handleInvoicePaymentFailed(ctx context.Context, event s
 			if failureReason == "" {
 				failureReason = "Payment was declined by your bank"
 			}
-			err := h.notificationService.SendPaymentFailed(ctx, service.PaymentFailedData{
+			err := h.notificationService.SendPaymentFailed(ctxWithTenant, service.PaymentFailedData{
 				CustomerName:  stringOrEmpty(customer.Name),
 				CustomerEmail: customer.Email,
 				InvoiceNumber: inv.InvoiceNumber,

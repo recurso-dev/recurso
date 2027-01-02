@@ -47,14 +47,17 @@ func (r *CreditNoteRepository) CreateRefundWithinLimit(ctx context.Context, cn *
 		return false, fmt.Errorf("lock invoice %s for refund: %w", invoiceID, err)
 	}
 
-	// Sum active (non-void) refunds under the lock — includes any pending note a
-	// concurrent request committed before us. Mirrors SumActiveRefundsForInvoice.
+	// Sum active (non-void, non-rejected) refunds under the lock — includes any
+	// pending_approval note a concurrent request committed before us. Mirrors
+	// SumActiveRefundsForInvoice.
 	var already int64
 	if err := tx.GetContext(ctx, &already, `
 		SELECT COALESCE(SUM(amount), 0) FROM credit_notes
-		WHERE invoice_id = $1 AND type = $2 AND status <> $3
-		  AND refund_status IN ($4, $5, $6)`,
-		invoiceID, domain.CreditNoteTypeRefund, domain.CreditNoteStatusVoid,
+		WHERE invoice_id = $1 AND type = $2 AND status NOT IN ($3, $4)
+		  AND (status = $5 OR refund_status IN ($6, $7, $8))`,
+		invoiceID, domain.CreditNoteTypeRefund,
+		domain.CreditNoteStatusVoid, domain.CreditNoteStatusRejected,
+		domain.CreditNoteStatusPending,
 		domain.RefundStatusPending, domain.RefundStatusProcessed, domain.RefundStatusManualRequired,
 	); err != nil {
 		return false, fmt.Errorf("sum active refunds: %w", err)
@@ -68,12 +71,12 @@ func (r *CreditNoteRepository) CreateRefundWithinLimit(ctx context.Context, cn *
 	insert := `
 		INSERT INTO credit_notes (
 			tenant_id, customer_id, invoice_id, entity_id, reference, amount, balance,
-			currency, status, reason, type, refund_status, refund_id,
+			currency, status, created_by, reason, type, refund_status, refund_id,
 			refund_message, expires_at, created_at, updated_at,
 			subtotal, tax_amount, igst_amount, cgst_amount, sgst_amount, tax_type, hsn_code
 		) VALUES (
 			:tenant_id, :customer_id, :invoice_id, :entity_id, :reference, :amount, :balance,
-			:currency, :status, :reason, :type, :refund_status, :refund_id,
+			:currency, :status, :created_by, :reason, :type, :refund_status, :refund_id,
 			:refund_message, :expires_at, :created_at, :updated_at,
 			:subtotal, :tax_amount, :igst_amount, :cgst_amount, :sgst_amount, :tax_type, :hsn_code
 		) RETURNING id`
@@ -96,12 +99,12 @@ func (r *CreditNoteRepository) Create(ctx context.Context, creditNote *domain.Cr
 	query := `
 		INSERT INTO credit_notes (
 			tenant_id, customer_id, invoice_id, entity_id, reference, amount, balance,
-			currency, status, reason, type, refund_status, refund_id,
+			currency, status, created_by, reason, type, refund_status, refund_id,
 			refund_message, expires_at, created_at, updated_at,
 			subtotal, tax_amount, igst_amount, cgst_amount, sgst_amount, tax_type, hsn_code
 		) VALUES (
 			:tenant_id, :customer_id, :invoice_id, :entity_id, :reference, :amount, :balance,
-			:currency, :status, :reason, :type, :refund_status, :refund_id,
+			:currency, :status, :created_by, :reason, :type, :refund_status, :refund_id,
 			:refund_message, :expires_at, :created_at, :updated_at,
 			:subtotal, :tax_amount, :igst_amount, :cgst_amount, :sgst_amount, :tax_type, :hsn_code
 		) RETURNING id`
@@ -125,14 +128,16 @@ func (r *CreditNoteRepository) CreateWithTx(ctx context.Context, tx *sql.Tx, cn 
 	query := `
 		INSERT INTO credit_notes (
 			tenant_id, customer_id, invoice_id, entity_id, reference, amount, balance,
-			currency, status, reason, type, refund_status, refund_id,
-			refund_message, created_at, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+			currency, status, created_by, reason, type, refund_status, refund_id,
+			refund_message, expires_at, created_at, updated_at,
+			subtotal, tax_amount, igst_amount, cgst_amount, sgst_amount, tax_type, hsn_code
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 		RETURNING id`
 	return tx.QueryRowContext(ctx, query,
 		cn.TenantID, cn.CustomerID, cn.InvoiceID, cn.EntityID, cn.Reference, cn.Amount, cn.Balance,
-		cn.Currency, cn.Status, cn.Reason, cn.Type, cn.RefundStatus, cn.RefundID,
-		cn.RefundMessage, cn.CreatedAt, cn.UpdatedAt,
+		cn.Currency, cn.Status, cn.CreatedBy, cn.Reason, cn.Type, cn.RefundStatus, cn.RefundID,
+		cn.RefundMessage, cn.ExpiresAt, cn.CreatedAt, cn.UpdatedAt,
+		cn.Subtotal, cn.TaxAmount, cn.IGSTAmount, cn.CGSTAmount, cn.SGSTAmount, cn.TaxType, cn.HSNCode,
 	).Scan(&cn.ID)
 }
 
@@ -163,14 +168,16 @@ func (r *CreditNoteRepository) SumActiveRefundsForInvoice(ctx context.Context, i
 		FROM credit_notes
 		WHERE invoice_id = $1
 		  AND type = $2
-		  AND status <> $3
-		  AND refund_status IN ($4, $5, $6)`
+		  AND status NOT IN ($3, $4)
+		  AND (status = $5 OR refund_status IN ($6, $7, $8))`
 
 	var total int64
 	err := r.db.GetContext(ctx, &total, query,
 		invoiceID,
 		domain.CreditNoteTypeRefund,
 		domain.CreditNoteStatusVoid,
+		domain.CreditNoteStatusRejected,
+		domain.CreditNoteStatusPending,
 		domain.RefundStatusPending, domain.RefundStatusProcessed, domain.RefundStatusManualRequired,
 	)
 	if err != nil {
@@ -482,7 +489,16 @@ func (r *CreditNoteRepository) UpdateStatus(ctx context.Context, id uuid.UUID, o
 		SET status = $1, approved_by = $2, approved_at = $3, updated_at = NOW()
 		WHERE id = $4 AND status = $5`
 
-	res, err := r.db.ExecContext(ctx, query, newStatus, approverID, approvedAt, id, oldStatus)
+	var approver any
+	if approverID != uuid.Nil {
+		approver = approverID
+	}
+	var approvedAtVal any
+	if !approvedAt.IsZero() {
+		approvedAtVal = approvedAt
+	}
+
+	res, err := r.db.ExecContext(ctx, query, newStatus, approver, approvedAtVal, id, oldStatus)
 	if err != nil {
 		return false, fmt.Errorf("failed to update credit note status: %w", err)
 	}

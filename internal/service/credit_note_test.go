@@ -802,3 +802,71 @@ func TestCreditNote_RefundWebhook_RejectsCrossTenant(t *testing.T) {
 		t.Errorf("cross-tenant refund webhook advanced the credit note (%d UpdateRefund calls); want 0 (ignored)", len(f.repo.updates))
 	}
 }
+
+func TestCreditNote_Create_RejectsCrossTenantInvoice(t *testing.T) {
+	victimInv := paidInvoice(10000, "INR", "pay_victim")
+	f := newCNFixture(victimInv)
+	// Override AFTER newCNFixture (which binds inv.TenantID to f.tenantID).
+	victimInv.TenantID = uuid.New()
+
+	// Both admin (direct) and support (pending) must reject a foreign invoice.
+	for _, role := range []string{roleAdmin, roleSupport} {
+		_, err := f.svc.Create(context.Background(), f.tenantID, uuid.New(), role, refundRequest(f, 5000, "INR"))
+		if !errors.Is(err, ErrCreditNoteValidation) {
+			t.Errorf("role=%s cross-tenant refund err = %v, want ErrCreditNoteValidation", role, err)
+		}
+	}
+	if len(f.repo.created) != 0 || len(f.gateway.calls) != 0 {
+		t.Fatalf("cross-tenant refund mutated state: created=%d gateway_calls=%d", len(f.repo.created), len(f.gateway.calls))
+	}
+}
+
+func TestCreditNote_Create_PendingRefundRequiresInvoiceID(t *testing.T) {
+	f := newCNFixture(paidInvoice(10000, "INR", "pay_123"))
+	req := domain.CreateCreditNoteRequest{
+		CustomerID: f.customerID,
+		InvoiceID:  nil,
+		Amount:     5000,
+		Currency:   "INR",
+		Type:       string(domain.CreditNoteTypeRefund),
+	}
+	_, err := f.svc.Create(context.Background(), f.tenantID, uuid.New(), roleSupport, req)
+	if !errors.Is(err, ErrCreditNoteValidation) {
+		t.Fatalf("pending refund without invoice_id err = %v, want ErrCreditNoteValidation", err)
+	}
+}
+
+func TestCreditNote_Create_PendingRefundZerosBalanceAndValidatesInvoice(t *testing.T) {
+	f := newCNFixture(paidInvoice(10000, "INR", "pay_123"))
+	cn, err := f.svc.Create(context.Background(), f.tenantID, uuid.New(), roleSupport, refundRequest(f, 5000, "INR"))
+	if err != nil {
+		t.Fatalf("create pending refund: %v", err)
+	}
+	if cn.Balance != 0 {
+		t.Errorf("pending refund balance = %d, want 0 (refunds are not spendable credit)", cn.Balance)
+	}
+
+	// Wrong currency must be rejected even for pending makers.
+	if _, err := f.svc.Create(context.Background(), f.tenantID, uuid.New(), roleSupport, refundRequest(f, 5000, "USD")); !errors.Is(err, ErrCreditNoteValidation) {
+		t.Errorf("pending refund wrong currency err = %v, want ErrCreditNoteValidation", err)
+	}
+}
+
+func TestCreditNote_Approve_RejectsOverRefundAndCrossTenant(t *testing.T) {
+	f := newCNFixture(paidInvoice(10000, "INR", "pay_123"))
+	cn, err := f.svc.Create(context.Background(), f.tenantID, uuid.New(), roleSupport, refundRequest(f, 6000, "INR"))
+	if err != nil {
+		t.Fatalf("create pending refund: %v", err)
+	}
+	// Simulate another refund pushing total active refunds past amount paid.
+	f.repo.refundedSum = 12000
+	if _, err := f.svc.Approve(context.Background(), f.tenantID, cn.ID, uuid.New()); !errors.Is(err, ErrCreditNoteValidation) {
+		t.Fatalf("approve over-limit refund err = %v, want ErrCreditNoteValidation", err)
+	}
+	if len(f.gateway.calls) != 0 {
+		t.Fatalf("over-limit approve called gateway %d times", len(f.gateway.calls))
+	}
+	if cn.Status != domain.CreditNoteStatusPending {
+		t.Fatalf("over-limit approve changed status to %q, want pending_approval", cn.Status)
+	}
+}
