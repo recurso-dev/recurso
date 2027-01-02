@@ -353,6 +353,10 @@ func (s *MeteringService) resolveChargeInput(ctx context.Context, tenantID uuid.
 		return nil, "", nil, MeteringValidationError(fmt.Sprintf(
 			"charges[%d]: pay_in_advance is only supported with the count and sum aggregations (per-event capture must be additive), not %s", idx, metric.AggregationType))
 	}
+	if in.PayInAdvance && strings.TrimSpace(in.FilterKey) != "" {
+		return nil, "", nil, MeteringValidationError(fmt.Sprintf(
+			"charges[%d]: pay_in_advance cannot be combined with dimensional filter_key/filters", idx))
+	}
 	// free_units / min_amount / max_amount (percentage clamps) are
 	// period-cumulative — an allowance/floor/cap on the WHOLE period's base.
 	// Pay-in-advance rates each event independently, so it cannot honor them: a

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { endpoints } from "../lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/sonner";
-import { cn, toMinorUnits } from "@/lib/utils";
+import { cn, toMinorUnits, currencyStep } from "@/lib/utils";
 import { FormField } from "@/components/patterns/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -134,7 +134,7 @@ export default function CreatePlan() {
                 <Input
                   id="price"
                   type="number"
-                  step="0.01"
+                  step={currencyStep(formData.currency)}
                   min="0"
                   placeholder="0.00"
                   value={formData.price}

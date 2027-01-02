@@ -60,6 +60,15 @@ func (s *PortalService) RequestMagicLink(ctx context.Context, email string) (*do
 	if len(customers) == 0 {
 		return nil, ErrCustomerNotFound
 	}
+	// Refuse to pick the newest cross-tenant row when the same email exists in
+	// multiple tenants — otherwise any tenant creating a customer with a
+	// target's email could hijack that customer's portal login.
+	firstTenant := customers[0].TenantID
+	for _, c := range customers[1:] {
+		if c.TenantID != firstTenant {
+			return nil, ErrCustomerNotFound
+		}
+	}
 	customer := customers[0]
 	// Create magic link
 	link := &domain.MagicLink{

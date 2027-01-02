@@ -6,7 +6,7 @@ import { endpoints as api } from "../lib/api";
 import { CustomerName, CustomerSelect } from "@/components/patterns/CustomerSelect";
 import { useCustomers, usePlans, useSubscriptions } from "@/lib/useCustomers";
 import { toast } from "@/components/ui/sonner";
-import { toMinorUnits, formatDate } from "@/lib/utils";
+import { toMinorUnits, formatDate, currencyStep } from "@/lib/utils";
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { FormSheet } from "@/components/patterns/FormSheet";
@@ -285,8 +285,8 @@ const Mandates = () => {
                 <Label htmlFor="max-amount">Max amount ({form.currency})</Label>
                 <Input id="max-amount"
                   type="number"
-                  min="0.01"
-                  step="0.01"
+                  min={currencyStep(form.currency)}
+                  step={currencyStep(form.currency)}
                   value={form.max_amount}
                   onChange={(e) => setForm({ ...form, max_amount: e.target.value })}
                   placeholder="999.00"

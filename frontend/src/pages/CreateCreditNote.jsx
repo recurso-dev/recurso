@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 
 import { endpoints } from "../lib/api";
 import { useCustomers } from "@/lib/useCustomers";
-import { toMinorUnits, formatCurrency, shortId } from "@/lib/utils";
+import { toMinorUnits, formatCurrency, shortId, currencyStep } from "@/lib/utils";
 import { FormField } from "@/components/patterns/FormField";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -186,7 +186,7 @@ const CreateCreditNote = () => {
                 <Input
                   id="amount"
                   type="number"
-                  step="0.01"
+                  step={currencyStep(formData.currency)}
                   name="amount"
                   value={formData.amount}
                   onChange={handleChange}

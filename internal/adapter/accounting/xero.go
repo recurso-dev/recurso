@@ -280,12 +280,17 @@ func (e *xeroAPIError) Error() string {
 }
 
 // xeroErrorDetail extracts the human-readable reasons from Xero's error JSON
-// (per-element ValidationErrors first, then the top-level Message), falling
-// back to the truncated raw body for non-JSON responses.
+// (per-element ValidationErrors first, then top-level Message, RFC 7807
+// Detail/Title, and OAuth error_description/error), falling back to the
+// truncated raw body only for non-JSON responses.
 func xeroErrorDetail(raw []byte) string {
 	var parsed struct {
-		Message  string `json:"Message"`
-		Elements []struct {
+		Message          string `json:"Message"`
+		Title            string `json:"Title"`
+		Detail           string `json:"Detail"`
+		ErrorDescription string `json:"error_description"`
+		Error            string `json:"error"`
+		Elements         []struct {
 			ValidationErrors []struct {
 				Message string `json:"Message"`
 			} `json:"ValidationErrors"`
@@ -295,14 +300,18 @@ func xeroErrorDetail(raw []byte) string {
 		var msgs []string
 		for _, el := range parsed.Elements {
 			for _, ve := range el.ValidationErrors {
-				msgs = append(msgs, ve.Message)
+				if m := strings.TrimSpace(ve.Message); m != "" {
+					msgs = append(msgs, m)
+				}
 			}
 		}
 		if len(msgs) > 0 {
 			return strings.Join(msgs, "; ")
 		}
-		if parsed.Message != "" {
-			return parsed.Message
+		for _, candidate := range []string{parsed.Detail, parsed.Message, parsed.ErrorDescription, parsed.Title, parsed.Error} {
+			if m := strings.TrimSpace(candidate); m != "" {
+				return m
+			}
 		}
 	}
 	s := strings.TrimSpace(string(raw))

@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -194,6 +196,10 @@ func (h *EInvoiceHandler) UpdateIRPConfig(c *gin.Context) {
 	}
 
 	if err := h.irpConfigRepo.Upsert(c.Request.Context(), entityID, &config); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respondError(c, http.StatusNotFound, codeNotFound, "entity not found")
+			return
+		}
 		respondInternalError(c, err)
 		return
 	}

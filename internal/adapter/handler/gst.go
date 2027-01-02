@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -277,6 +279,10 @@ func (h *GSTHandler) UpdateConfig(c *gin.Context) {
 			HasLUT:    config.HasLUT,
 		}
 		if err := h.gstConfigRepo.Upsert(c.Request.Context(), tenantID, entityID, dbConfig); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				respondError(c, http.StatusNotFound, codeNotFound, "entity not found")
+				return
+			}
 			respondError(c, http.StatusInternalServerError, codeInternalError, "Failed to save GST configuration")
 			return
 		}

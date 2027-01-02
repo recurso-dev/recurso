@@ -25,6 +25,11 @@ export function currencyDecimals(currency = "USD") {
   }
 }
 
+export function currencyStep(currency = "USD") {
+  const d = currencyDecimals(currency);
+  return d === 0 ? "1" : (10 ** -d).toFixed(d);
+}
+
 /**
  * fromMinorUnits — minor-unit integer (e.g. cents) → major-unit number, using
  * the currency's real exponent. 4200 USD → 42, 4200 JPY → 4200, 4200 KWD → 4.2.
