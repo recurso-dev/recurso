@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -196,6 +197,10 @@ func (s *SubscriptionService) PreviewPlanChange(ctx context.Context, tenantID, s
 	if newPlan == nil {
 		return nil, ErrPlanNotFound
 	}
+	if currentPlan != nil && len(currentPlan.Prices) > 0 && len(newPlan.Prices) > 0 &&
+		!strings.EqualFold(currentPlan.Prices[0].Currency, newPlan.Prices[0].Currency) {
+		return nil, fmt.Errorf("cannot change plan across currencies (%s to %s)", currentPlan.Prices[0].Currency, newPlan.Prices[0].Currency)
+	}
 	if len(newPlan.Prices) == 0 {
 		return nil, fmt.Errorf("new plan has no prices")
 	}
@@ -326,6 +331,10 @@ func (s *SubscriptionService) UpdateSubscription(ctx context.Context, tenantID, 
 	}
 	if newPlan == nil {
 		return nil, ErrPlanNotFound
+	}
+	if currentPlan != nil && len(currentPlan.Prices) > 0 && len(newPlan.Prices) > 0 &&
+		!strings.EqualFold(currentPlan.Prices[0].Currency, newPlan.Prices[0].Currency) {
+		return nil, fmt.Errorf("cannot change plan across currencies (%s to %s)", currentPlan.Prices[0].Currency, newPlan.Prices[0].Currency)
 	}
 
 	// 3. Calculate Proration via the shared helper so apply and preview

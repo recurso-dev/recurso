@@ -240,7 +240,7 @@ func (s *RenewalService) AttemptPayment(ctx context.Context, inv *domain.Invoice
 		return // nothing saved; invoice stays open
 	}
 
-	amountDue := inv.Total - inv.AmountPaid - inv.CreditApplied
+	amountDue := inv.Total - inv.AmountPaid - inv.CreditApplied - inv.TDSAmount
 	if amountDue <= 0 {
 		return
 	}

@@ -226,6 +226,19 @@ func (r *CreditNoteRepository) ApplyAdjustmentCredits(ctx context.Context, tenan
 	}
 	defer func() { _ = tx.Rollback() }() // no-op after commit
 
+	// Lock the target invoice and verify it is still unsettled before drawing
+	// down any customer credit notes, so a paid/void/uncollectible invoice can
+	// never consume spendable credits or be mutated.
+	var invStatus string
+	if err := tx.GetContext(ctx, &invStatus,
+		`SELECT status FROM invoices WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+		invoiceID, tenantID); err != nil {
+		return 0, fmt.Errorf("lock invoice %s for credit application: %w", invoiceID, err)
+	}
+	if invStatus != string(domain.InvoiceStatusDraft) && invStatus != string(domain.InvoiceStatusOpen) && invStatus != string(domain.InvoiceStatusPastDue) {
+		return 0, nil
+	}
+
 	type applicable struct {
 		ID      uuid.UUID `db:"id"`
 		Balance int64     `db:"balance"`
@@ -273,19 +286,20 @@ func (r *CreditNoteRepository) ApplyAdjustmentCredits(ctx context.Context, tenan
 	}
 
 	if applied > 0 {
-		// Set credit_applied and, when the credit fully covers the invoice, mark
-		// it paid (settled by credit, no cash). Guarded on the invoice being
-		// unsettled so we never re-open or clobber a paid invoice.
+		// Increment credit_applied (preserving any prior credit application on
+		// the invoice) and, when the credit fully covers the invoice, mark it
+		// paid (settled by credit, no cash). Guarded on unsettled statuses.
 		if applied >= invoiceTotal {
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE invoices SET credit_applied = $1, status = 'paid', paid_at = NOW(), updated_at = NOW()
-				 WHERE id = $2 AND tenant_id = $3`,
+				`UPDATE invoices SET credit_applied = credit_applied + $1, status = 'paid', paid_at = NOW(), updated_at = NOW()
+				 WHERE id = $2 AND tenant_id = $3 AND status IN ('draft', 'open', 'past_due')`,
 				applied, invoiceID, tenantID); err != nil {
 				return 0, fmt.Errorf("mark invoice %s credit-paid: %w", invoiceID, err)
 			}
 		} else {
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE invoices SET credit_applied = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
+				`UPDATE invoices SET credit_applied = credit_applied + $1, updated_at = NOW()
+				 WHERE id = $2 AND tenant_id = $3 AND status IN ('draft', 'open', 'past_due')`,
 				applied, invoiceID, tenantID); err != nil {
 				return 0, fmt.Errorf("set credit_applied on invoice %s: %w", invoiceID, err)
 			}

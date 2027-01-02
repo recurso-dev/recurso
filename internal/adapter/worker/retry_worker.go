@@ -134,11 +134,11 @@ func (w *RetryWorker) SetChargerRouter(router savedCardChargerRouter) {
 // method (charged off-session) when one exists, and falling back to the
 // interactive gateway retry otherwise.
 func (w *RetryWorker) chargeInvoice(ctx context.Context, inv *domain.Invoice) (*port.PaymentResult, error) {
-	// Collect only the OUTSTANDING balance — Total net of any wallet drain and
-	// account credit already applied (mirrors renewal.go's amountDue). Charging
-	// the full inv.Total here over-charged the customer's card by the wallet/
-	// credit portion already settled at invoice generation.
-	amountDue := inv.Total - inv.AmountPaid - inv.CreditApplied
+	// Collect only the OUTSTANDING balance — Total net of any wallet drain,
+	// account credit, and TDS deduction already applied. Charging the full
+	// inv.Total here over-charged the customer's card by the portion already
+	// settled or withheld.
+	amountDue := inv.Total - inv.AmountPaid - inv.CreditApplied - inv.TDSAmount
 	if amountDue <= 0 {
 		// Fully covered by wallet/credit — nothing left to collect, so treat it as
 		// paid rather than charging the card for an amount that isn't owed.
