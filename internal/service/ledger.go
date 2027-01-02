@@ -575,9 +575,23 @@ func (s *LedgerService) RecordInvoiceWriteOff(ctx context.Context, invoice *doma
 	if err != nil {
 		return fmt.Errorf("write-off lookup failed for invoice %s: %w", invoice.ID, err)
 	}
+	nBadDebtWO, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeBadDebtWriteOff)
+	if err != nil {
+		return fmt.Errorf("write-off lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	if nBadDebtWO > nWO {
+		nWO = nBadDebtWO
+	}
 	nRec, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeWriteOffRecovery)
 	if err != nil {
 		return fmt.Errorf("write-off lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	nBadDebtRec, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeBadDebtRecovery)
+	if err != nil {
+		return fmt.Errorf("write-off lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	if nBadDebtRec > nRec {
+		nRec = nBadDebtRec
 	}
 	if nWO != nRec {
 		return nil // current cycle already written off (and not yet recovered)
@@ -700,9 +714,23 @@ func (s *LedgerService) RecordWriteOffRecovery(ctx context.Context, invoice *dom
 	if err != nil {
 		return fmt.Errorf("write-off recovery lookup failed for invoice %s: %w", invoice.ID, err)
 	}
+	nBadDebtWO, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeBadDebtWriteOff)
+	if err != nil {
+		return fmt.Errorf("write-off recovery lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	if nBadDebtWO > nWO {
+		nWO = nBadDebtWO
+	}
 	nRec, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeWriteOffRecovery)
 	if err != nil {
 		return fmt.Errorf("write-off recovery lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	nBadDebtRec, err := s.pgRepo.CountTransactionsByReferenceAndCode(ctx, invoice.ID, domain.LedgerCodeBadDebtRecovery)
+	if err != nil {
+		return fmt.Errorf("write-off recovery lookup failed for invoice %s: %w", invoice.ID, err)
+	}
+	if nBadDebtRec > nRec {
+		nRec = nBadDebtRec
 	}
 	if nWO <= nRec {
 		return nil // never written off, or the current cycle is already recovered

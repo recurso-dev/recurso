@@ -127,6 +127,18 @@ func (r *OfflinePaymentRepository) CreateOfflinePayment(ctx context.Context, pay
 	return err
 }
 
+// SumOfflinePaymentsByInvoice returns the cumulative offline payment amount
+// recorded for an invoice (including partial payments recorded before the
+// invoice reaches settled status).
+func (r *OfflinePaymentRepository) SumOfflinePaymentsByInvoice(ctx context.Context, tenantID, invoiceID uuid.UUID) (int64, error) {
+	var total int64
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount), 0) FROM offline_payments WHERE tenant_id = $1 AND invoice_id = $2`,
+		tenantID, invoiceID,
+	).Scan(&total)
+	return total, err
+}
+
 func (r *OfflinePaymentRepository) ListOfflinePayments(ctx context.Context, tenantID uuid.UUID, limit, offset int) ([]*domain.OfflinePayment, error) {
 	query := `SELECT id, tenant_id, customer_id, invoice_id, payment_type, amount,
 		tds_amount, currency, reference_number, notes, recorded_by, recorded_at

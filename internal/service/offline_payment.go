@@ -160,7 +160,7 @@ func (s *OfflinePaymentService) RecordOfflinePayment(ctx context.Context, input 
 		if inv == nil {
 			return nil, fmt.Errorf("tds_amount requires a linked invoice")
 		}
-		if outstanding := inv.Total - inv.AmountPaid - inv.TDSAmount; input.TDSAmount > outstanding {
+		if outstanding := inv.Total - inv.AmountPaid - inv.CreditApplied - inv.TDSAmount; input.TDSAmount > outstanding {
 			return nil, fmt.Errorf("tds_amount %d exceeds the invoice's outstanding balance %d", input.TDSAmount, outstanding)
 		}
 	}
@@ -195,12 +195,20 @@ func (s *OfflinePaymentService) RecordOfflinePayment(ctx context.Context, input 
 		}
 	}
 
-	// Settle the linked invoice ONLY when the payment plus the customer's TDS
-	// deduction (plus anything already paid/deducted) covers the total. A short
-	// payment is recorded but leaves the invoice open — previously any amount
-	// marked the whole invoice paid (ENG-169).
+	// Settle the linked invoice ONLY when cumulative offline payments plus the
+	// customer's TDS deduction, applied credits, and any amount already paid
+	// cover the total. A short payment is recorded but leaves the invoice open
+	// — and a subsequent partial payment that completes the balance settles it.
 	if inv != nil {
-		if input.Amount+inv.TDSAmount+inv.AmountPaid >= inv.Total {
+		offlineTotal := input.Amount
+		if summer, ok := s.repo.(interface {
+			SumOfflinePaymentsByInvoice(ctx context.Context, tenantID, invoiceID uuid.UUID) (int64, error)
+		}); ok {
+			if sum, serr := summer.SumOfflinePaymentsByInvoice(ctx, input.TenantID, *input.InvoiceID); serr == nil && sum > offlineTotal {
+				offlineTotal = sum
+			}
+		}
+		if offlineTotal+inv.TDSAmount+inv.CreditApplied+inv.AmountPaid >= inv.Total {
 			if _, err := s.invoiceMarker.MarkInvoicePaid(tctx, *input.InvoiceID); err != nil {
 				return nil, fmt.Errorf("failed to mark invoice paid: %w", err)
 			}

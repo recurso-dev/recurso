@@ -107,12 +107,15 @@ func (s *DisputeService) ResolveWithOutcome(
 		return nil, nil
 	}
 
-	var credit *domain.CreditNote
+	var (
+		inv    *domain.Invoice
+		amount int64
+	)
 	if res.IssueCredit {
 		if s.creditNotes == nil || s.invoices == nil {
 			return nil, fmt.Errorf("credit issuance is not enabled")
 		}
-		inv, err := s.invoices.GetByIDPublic(ctx, dispute.InvoiceID)
+		inv, err = s.invoices.GetByIDPublic(ctx, dispute.InvoiceID)
 		if err != nil {
 			return nil, fmt.Errorf("load disputed invoice: %w", err)
 		}
@@ -120,7 +123,7 @@ func (s *DisputeService) ResolveWithOutcome(
 			return nil, fmt.Errorf("disputed invoice not found")
 		}
 
-		amount := res.CreditAmount
+		amount = res.CreditAmount
 		if amount <= 0 {
 			amount = inv.AmountDue
 			if amount <= 0 {
@@ -130,7 +133,18 @@ func (s *DisputeService) ResolveWithOutcome(
 		if amount > inv.Total {
 			return nil, domain.ErrDisputeCreditExceedsTotal
 		}
+	}
 
+	// Atomically claim the open dispute BEFORE issuing the credit note so two
+	// concurrent resolves can never both pass the status check and double-issue
+	// credit notes. Validation above runs first so invalid requests leave the
+	// dispute open.
+	if err := s.repo.Close(ctx, tenantID, id, domain.DisputeStatusResolved, res.Note); err != nil {
+		return nil, err
+	}
+
+	var credit *domain.CreditNote
+	if res.IssueCredit {
 		invoiceID := inv.ID
 		credit, err = s.creditNotes.Create(ctx, tenantID, actorID, actorRole, domain.CreateCreditNoteRequest{
 			CustomerID: dispute.CustomerID,
@@ -141,12 +155,9 @@ func (s *DisputeService) ResolveWithOutcome(
 			Type:       string(domain.CreditNoteTypeAdjustment),
 		})
 		if err != nil {
-			return nil, fmt.Errorf("issue resolution credit: %w", err)
+			return nil, fmt.Errorf("issue resolution credit (dispute %s closed — reconcile credit manually): %w", id, err)
 		}
 	}
 
-	if err := s.repo.Close(ctx, tenantID, id, domain.DisputeStatusResolved, res.Note); err != nil {
-		return credit, err
-	}
 	return credit, nil
 }
