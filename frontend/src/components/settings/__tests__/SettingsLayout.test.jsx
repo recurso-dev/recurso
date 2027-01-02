@@ -54,8 +54,8 @@ describe("SettingsLayout — persistent settings nav", () => {
 
   it("badges the region-relevant tax setups for a US business", async () => {
     renderAt("/settings");
-    await waitFor(() => expect(screen.getAllByText("For your region")).toHaveLength(2));
-    const badged = screen.getAllByText("For your region").map((b) => b.closest("a").textContent);
+    await waitFor(() => expect(screen.getAllByText("Region")).toHaveLength(2));
+    const badged = screen.getAllByText("Region").map((b) => b.closest("a").textContent);
     expect(badged.some((t) => t.includes("US sales-tax nexus"))).toBe(true);
     expect(badged.some((t) => t.includes("US tax identity"))).toBe(true);
   });
@@ -63,8 +63,8 @@ describe("SettingsLayout — persistent settings nav", () => {
   it("badges GST + IRP for an India business", async () => {
     endpoints.getEntities.mockResolvedValue(primary("IN"));
     renderAt("/settings");
-    await waitFor(() => expect(screen.getAllByText("For your region")).toHaveLength(2));
-    const badged = screen.getAllByText("For your region").map((b) => b.closest("a").textContent);
+    await waitFor(() => expect(screen.getAllByText("Region")).toHaveLength(2));
+    const badged = screen.getAllByText("Region").map((b) => b.closest("a").textContent);
     expect(badged.some((t) => t.includes("GST configuration"))).toBe(true);
     expect(badged.some((t) => t.includes("E-invoicing (IRP)"))).toBe(true);
   });

@@ -78,7 +78,7 @@ export default function SettingsLayout() {
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row">
-      <nav aria-label="Settings sections" className="lg:w-56 lg:shrink-0">
+      <nav aria-label="Settings sections" className="lg:w-64 lg:shrink-0">
         <div className="space-y-5 lg:sticky lg:top-6">
           {grouped.map(({ group, links }) =>
             links.length ? (
@@ -106,10 +106,14 @@ export default function SettingsLayout() {
                           }
                         >
                           <l.icon className="h-4 w-4 shrink-0" />
-                          <span className="flex-1 truncate">{l.title}</span>
+                          <span className="flex-1 whitespace-nowrap">{l.title}</span>
                           {isRelevant && (
-                            <Badge variant="success" className="text-[10px]">
-                              For your region
+                            <Badge
+                              variant="success"
+                              className="shrink-0 whitespace-nowrap text-[10px]"
+                              title="Relevant for your business country"
+                            >
+                              Region
                             </Badge>
                           )}
                         </NavLink>

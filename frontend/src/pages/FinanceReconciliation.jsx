@@ -319,7 +319,7 @@ export default function FinanceReconciliation() {
             <History className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold text-foreground">Run history</h2>
             <span className="text-xs text-muted-foreground">
-              — recorded reconciliations, newest first
+              {runs.length} recorded {runs.length === 1 ? "run" : "runs"}, newest first
             </span>
           </div>
           <Card>
