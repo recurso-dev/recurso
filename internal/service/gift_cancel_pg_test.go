@@ -82,7 +82,13 @@ func TestCancelGift_PaidPath_Postgres(t *testing.T) {
 	svc := NewGiftService(giftRepo, nil, &InvoiceService{InvoiceRepo: invoiceRepo}, nil, nil)
 	svc.SetCreditNoteService(cn)
 
-	res, err := svc.CancelGift(ctx, tenantID, giftID, uuid.New(), "admin")
+	adminID := uuid.New()
+	if _, err := conn.ExecContext(ctx,
+		`INSERT INTO users (id, tenant_id, email, password_hash, name, role) VALUES ($1, $2, $3, 'x', 'Admin', 'admin')`,
+		adminID, tenantID, "admin-gift-"+run+"@t.com"); err != nil {
+		t.Fatalf("seed admin: %v", err)
+	}
+	res, err := svc.CancelGift(ctx, tenantID, giftID, adminID, "admin")
 	if err != nil {
 		t.Fatalf("CancelGift: %v", err)
 	}

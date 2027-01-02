@@ -324,7 +324,14 @@ func (h *WebhookHandler) handleTokenConfirmed(c *gin.Context, body []byte) {
 	}
 
 	customerID := payload.Payload.Token.Entity.CustomerID
-	if err := h.mandateService.HandleAuthorization(c.Request.Context(), tokenID, customerID); err != nil {
+	expectedTenant := webhookConnTenant(c.Request.Context())
+	if err := h.mandateService.HandleAuthorization(c.Request.Context(), tokenID, customerID, expectedTenant); err != nil {
+		if errors.Is(err, service.ErrMandateTenantMismatch) {
+			h.logger.Warn("BYO razorpay webhook referenced another tenant's mandate — ignoring",
+				"token_id", tokenID, "conn_tenant", expectedTenant)
+			c.JSON(http.StatusOK, gin.H{"status": "ignored", "reason": "unknown token_id"})
+			return
+		}
 		h.logger.Error("failed to handle mandate authorization", "token_id", tokenID, "error", err)
 		respondInternalError(c, err)
 		return
@@ -406,7 +413,7 @@ func (h *WebhookHandler) handleRazorpayPaymentFailed(c *gin.Context, event Razor
 	ctx := c.Request.Context()
 
 	inv, err := h.invoiceRepo.GetByIDPublic(ctx, invoiceID)
-	if err != nil || inv == nil {
+	if err != nil {
 		h.logger.Error("failed to fetch invoice for razorpay payment failure",
 			"invoice_id", invoiceID,
 			"error", err,
@@ -414,10 +421,21 @@ func (h *WebhookHandler) handleRazorpayPaymentFailed(c *gin.Context, event Razor
 		respondError(c, http.StatusInternalServerError, codeInternalError, "failed to fetch invoice")
 		return
 	}
+	if inv == nil {
+		h.logger.Warn("razorpay payment.failed referenced unknown invoice — ignoring", "invoice_id", invoiceID)
+		c.JSON(http.StatusOK, gin.H{"status": "ignored", "reason": "unknown invoice_id"})
+		return
+	}
 	if !invoiceBelongsToWebhookConn(ctx, inv) {
 		h.logger.Warn("BYO razorpay webhook referenced another tenant's invoice — ignoring",
 			"invoice_id", inv.ID, "conn_tenant", webhookConnTenant(ctx), "invoice_tenant", inv.TenantID)
 		c.JSON(http.StatusOK, gin.H{"status": "ignored", "reason": "unknown invoice_id"})
+		return
+	}
+	if inv.Status == domain.InvoiceStatusPaid || inv.Status == domain.InvoiceStatusVoid || inv.Status == domain.InvoiceStatusUncollectible {
+		h.logger.Info("razorpay payment.failed ignored for terminal invoice",
+			"invoice_id", inv.ID, "status", inv.Status)
+		c.JSON(http.StatusOK, gin.H{"status": "ignored", "reason": "invoice already terminal"})
 		return
 	}
 

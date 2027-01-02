@@ -70,7 +70,7 @@ func newGCMandateFixture() (*MandateService, *fakeMandateRepo, *domain.Mandate) 
 func TestHandleGoCardlessFulfilmentActivatesAndSwapsToken(t *testing.T) {
 	svc, repo, m := newGCMandateFixture()
 
-	if err := svc.HandleGoCardlessFulfilment(context.Background(), "BRQ123", "MD999"); err != nil {
+	if err := svc.HandleGoCardlessFulfilment(context.Background(), "BRQ123", "MD999", uuid.Nil); err != nil {
 		t.Fatalf("HandleGoCardlessFulfilment: %v", err)
 	}
 	if m.Status != domain.MandateStatusActive {
@@ -91,8 +91,27 @@ func TestHandleGoCardlessFulfilmentActivatesAndSwapsToken(t *testing.T) {
 
 func TestHandleGoCardlessFulfilmentUnknownBRQ(t *testing.T) {
 	svc, _, _ := newGCMandateFixture()
-	if err := svc.HandleGoCardlessFulfilment(context.Background(), "BRQ_UNKNOWN", "MD1"); err == nil {
+	if err := svc.HandleGoCardlessFulfilment(context.Background(), "BRQ_UNKNOWN", "MD1", uuid.Nil); err == nil {
 		t.Fatal("want error for unknown billing request")
+	}
+}
+
+func TestHandleGoCardlessCrossTenantRejected(t *testing.T) {
+	svc, repo, m := newGCMandateFixture()
+	otherTenant := uuid.New()
+	if err := svc.HandleGoCardlessFulfilment(context.Background(), "BRQ123", "MD999", otherTenant); !errors.Is(err, ErrMandateTenantMismatch) {
+		t.Fatalf("HandleGoCardlessFulfilment cross-tenant err = %v, want ErrMandateTenantMismatch", err)
+	}
+	if m.Status == domain.MandateStatusActive || m.RazorpayTokenID != "BRQ123" {
+		t.Fatalf("cross-tenant fulfilment mutated mandate: status=%s token=%s", m.Status, m.RazorpayTokenID)
+	}
+	repo.byToken["MD1"] = m
+	m.RazorpayTokenID = "MD1"
+	if err := svc.HandleGoCardlessMandateEvent(context.Background(), "MD1", "cancelled", otherTenant); !errors.Is(err, ErrMandateTenantMismatch) {
+		t.Fatalf("HandleGoCardlessMandateEvent cross-tenant err = %v, want ErrMandateTenantMismatch", err)
+	}
+	if m.Status == domain.MandateStatusRevoked {
+		t.Fatal("cross-tenant mandate event revoked victim mandate")
 	}
 }
 
@@ -104,7 +123,7 @@ func TestHandleGoCardlessMandateEventLifecycle(t *testing.T) {
 	m.RazorpayTokenID = "MD1"
 	delete(repo.byToken, "BRQ123")
 	repo.byToken["MD1"] = m
-	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "active"); err != nil {
+	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "active", uuid.Nil); err != nil {
 		t.Fatalf("active: %v", err)
 	}
 	if m.Status != domain.MandateStatusActive || m.ActivatedAt == nil {
@@ -113,7 +132,7 @@ func TestHandleGoCardlessMandateEventLifecycle(t *testing.T) {
 	firstActivation := *m.ActivatedAt
 
 	// A repeated activation is idempotent and keeps the original timestamp.
-	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "active"); err != nil {
+	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "active", uuid.Nil); err != nil {
 		t.Fatalf("re-active: %v", err)
 	}
 	if !m.ActivatedAt.Equal(firstActivation) {
@@ -121,7 +140,7 @@ func TestHandleGoCardlessMandateEventLifecycle(t *testing.T) {
 	}
 
 	// Cancellation revokes so the debit worker stops claiming the row.
-	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "cancelled"); err != nil {
+	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "cancelled", uuid.Nil); err != nil {
 		t.Fatalf("cancelled: %v", err)
 	}
 	if m.Status != domain.MandateStatusRevoked || m.RevokedAt == nil {
@@ -130,7 +149,7 @@ func TestHandleGoCardlessMandateEventLifecycle(t *testing.T) {
 
 	// Unknown actions (submitted, created, ...) are deliberate no-ops.
 	before := m.Status
-	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "submitted"); err != nil {
+	if err := svc.HandleGoCardlessMandateEvent(ctx, "MD1", "submitted", uuid.Nil); err != nil {
 		t.Fatalf("submitted: %v", err)
 	}
 	if m.Status != before {

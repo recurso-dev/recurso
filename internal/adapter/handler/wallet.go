@@ -123,6 +123,9 @@ func (h *WalletHandler) TopUp(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !requireManagerRole(c) {
+		return
+	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		respondError(c, http.StatusBadRequest, codeValidationFailed, "invalid wallet id")
@@ -168,6 +171,9 @@ type autoRechargeRequest struct {
 func (h *WalletHandler) UpdateAutoRecharge(c *gin.Context) {
 	tenantID, ctx, ok := walletTenantCtx(c)
 	if !ok {
+		return
+	}
+	if !requireManagerRole(c) {
 		return
 	}
 	id, err := uuid.Parse(c.Param("id"))

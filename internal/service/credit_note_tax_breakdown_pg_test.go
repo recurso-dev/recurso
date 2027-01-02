@@ -165,6 +165,11 @@ func TestCreditNoteIssuanceEmail_Postgres(t *testing.T) {
 
 	// Maker (member role) -> pending: NO email at creation...
 	makerID := uuid.New()
+	if _, err := conn.ExecContext(ctx,
+		`INSERT INTO users (id, tenant_id, email, password_hash, name, role) VALUES ($1, $2, $3, 'x', 'Maker', 'member')`,
+		makerID, tenantID, "maker-"+run+"@t.com"); err != nil {
+		t.Fatalf("seed maker: %v", err)
+	}
 	pending, err := cnSvc.Create(tctx, tenantID, makerID, "member", domain.CreateCreditNoteRequest{
 		CustomerID: customerID, Amount: 4000, Currency: "USD", Reason: "pending credit",
 	})

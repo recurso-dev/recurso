@@ -211,6 +211,9 @@ func (h *CollectionsHandler) PauseDunning(c *gin.Context) {
 // MarkUncollectible is the operator-initiated write-off (status change only).
 // POST /v1/collections/invoices/:id/mark-uncollectible
 func (h *CollectionsHandler) MarkUncollectible(c *gin.Context) {
+	if !requireManagerRole(c) {
+		return
+	}
 	tenantID, invoiceID, ok := h.actionContext(c)
 	if !ok {
 		return

@@ -252,12 +252,13 @@ func (h *WebhookHandler) failAdyenInvoice(ctx context.Context, item adyenNotific
 		}
 	}
 	if h.notificationService != nil && h.customerRepo != nil {
-		if customer, custErr := h.customerRepo.GetByID(ctx, inv.CustomerID); custErr == nil && customer != nil {
+		ctxWithTenant := context.WithValue(ctx, domain.TenantIDKey, inv.TenantID)
+		if customer, custErr := h.customerRepo.GetByID(ctxWithTenant, inv.CustomerID); custErr == nil && customer != nil {
 			reason := inv.LastPaymentError
 			if reason == "" {
 				reason = "Payment was declined"
 			}
-			_ = h.notificationService.SendPaymentFailed(ctx, service.PaymentFailedData{
+			_ = h.notificationService.SendPaymentFailed(ctxWithTenant, service.PaymentFailedData{
 				CustomerName:  stringOrEmpty(customer.Name),
 				CustomerEmail: customer.Email,
 				InvoiceNumber: inv.InvoiceNumber,
